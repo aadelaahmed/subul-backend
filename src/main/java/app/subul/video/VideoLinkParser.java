@@ -37,15 +37,27 @@ public final class VideoLinkParser {
     private static final Map<String, Set<String>> SITE_TRACKING_PARAMS = Map.of(
             "x.com", Set.of("s", "ref_src", "ref_url"),
             "tiktok.com", Set.of("_r", "_t", "is_from_webapp", "sender_device", "sender_web_id", "is_copy_url",
-                    "refer"));
+                    "refer"),
+            "facebook.com", Set.of("rdid", "sfnsn", "ref", "__tn__"));
     /** Other names of the same site, so both forms of a link get one key. */
-    private static final Map<String, String> HOST_ALIASES = Map.of(
-            "twitter.com", "x.com",
-            "mobile.twitter.com", "x.com",
-            "m.twitter.com", "x.com",
-            "mobile.x.com", "x.com",
-            "m.facebook.com", "facebook.com",
-            "m.tiktok.com", "tiktok.com");
+    private static final Map<String, String> HOST_ALIASES = Map.ofEntries(
+            Map.entry("twitter.com", "x.com"),
+            Map.entry("mobile.twitter.com", "x.com"),
+            Map.entry("m.twitter.com", "x.com"),
+            Map.entry("mobile.x.com", "x.com"),
+            Map.entry("m.facebook.com", "facebook.com"),
+            Map.entry("web.facebook.com", "facebook.com"),
+            Map.entry("mbasic.facebook.com", "facebook.com"),
+            Map.entry("touch.facebook.com", "facebook.com"),
+            Map.entry("fb.com", "facebook.com"),
+            Map.entry("m.instagram.com", "instagram.com"),
+            Map.entry("instagr.am", "instagram.com"),
+            Map.entry("m.tiktok.com", "tiktok.com"),
+            Map.entry("m.soundcloud.com", "soundcloud.com"));
+    /** Spotify's language prefix, e.g. {@code /intl-ar/episode/X}: the same episode as {@code /episode/X}. */
+    private static final Pattern SPOTIFY_LOCALE = Pattern.compile("^/intl-[a-z]{2}(?:-[a-z]{2})?(/.*)$");
+    /** Instagram post paths: {@code /reel/ID}, {@code /reels/ID}, {@code /p/ID}, optionally after {@code /<user>}. */
+    private static final Pattern INSTAGRAM_POST = Pattern.compile("^(?:/[^/]+)?/(reels?|p)/([^/]+)/?$");
 
     private VideoLinkParser() {
     }
@@ -119,6 +131,20 @@ public final class VideoLinkParser {
         String path = rawPath == null ? "" : rawPath;
         while (path.length() > 1 && path.endsWith("/")) {
             path = path.substring(0, path.length() - 1);
+        }
+        if (host.equals("open.spotify.com")) {
+            Matcher locale = SPOTIFY_LOCALE.matcher(path);
+            if (locale.matches()) {
+                path = locale.group(1);
+            }
+        }
+        if (host.equals("instagram.com")) {
+            // One post, several addresses: /reels/X, /<user>/reel/X and /reel/X are the same reel.
+            Matcher post = INSTAGRAM_POST.matcher(path);
+            if (post.matches()) {
+                String kind = post.group(1).equals("p") ? "p" : "reel";
+                path = "/" + kind + "/" + post.group(2);
+            }
         }
         if (!path.equals("/")) {
             sb.append(path);

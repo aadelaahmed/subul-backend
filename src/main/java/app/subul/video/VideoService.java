@@ -6,6 +6,7 @@ import java.time.OffsetDateTime;
 import java.time.ZoneOffset;
 import java.util.List;
 import java.util.Locale;
+import java.util.Map;
 
 import org.springframework.stereotype.Service;
 
@@ -16,6 +17,12 @@ import app.subul.video.VideoRepository.VideoRow;
 
 @Service
 public class VideoService {
+
+    /** Short-link domains that belong to a site, so allowing the site allows them too. */
+    private static final Map<String, String> SITE_OF = Map.of(
+            "youtu.be", "youtube.com",
+            "fb.watch", "facebook.com",
+            "spotify.link", "spotify.com");
 
     private final VideoRepository videos;
     private final SourceRepository sources;
@@ -29,11 +36,12 @@ public class VideoService {
         this.sources = sources;
         this.youtube = youtube;
         this.clock = clock;
-        this.allowedHosts = props.videos() == null ? List.of() : props.videos().allowedHosts().stream()
+        List<String> hosts = props.videos() == null ? List.of() : props.videos().allowedHosts().stream()
                 .map(h -> h == null ? "" : h.strip().toLowerCase(Locale.ROOT))
                 .map(h -> h.startsWith("www.") ? h.substring(4) : h)
                 .filter(h -> !h.isEmpty())
                 .toList();
+        this.allowedHosts = hosts.contains("*") ? List.of() : hosts;
     }
 
     public static VideoRef parseOrReject(String url) {
@@ -65,18 +73,19 @@ public class VideoService {
 
     /**
      * Rejects links from sites outside {@code app.videos.allowed-hosts} (400, {@code errors.url}).
-     * No list configured: every site is allowed. "youtube.com" covers every YouTube form, youtu.be
-     * included; any other entry covers that site and its subdomains.
+     * No list (or "*"): every site is allowed. "youtube.com" covers every YouTube form, youtu.be
+     * included; "facebook.com" covers fb.watch; any entry covers that site and its subdomains.
      */
     public void requireAllowedHost(VideoRef ref) {
         if (allowedHosts.isEmpty()) {
             return;
         }
-        String host = VideoRef.YOUTUBE.equals(ref.platform()) ? "youtube.com" : hostOf(ref.canonicalUrl());
+        String rawHost = VideoRef.YOUTUBE.equals(ref.platform()) ? "youtube.com" : hostOf(ref.canonicalUrl());
+        String host = rawHost == null ? null : SITE_OF.getOrDefault(rawHost, rawHost);
         boolean allowed = host != null && allowedHosts.stream()
                 .anyMatch(a -> host.equals(a) || host.endsWith("." + a));
         if (!allowed) {
-            throw ApiException.badRequest("url", "Links from " + host + " are not accepted. Accepted sites: "
+            throw ApiException.badRequest("url", "Links from " + rawHost + " are not accepted. Accepted sites: "
                     + String.join(", ", allowedHosts));
         }
     }

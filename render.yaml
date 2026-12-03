@@ -40,9 +40,9 @@ services:
       # YouTube Data API v3 key: titles, thumbnails and lengths of videos. Optional but recommended.
       - key: YOUTUBE_API_KEY
         sync: false
-      # Sites whose links are accepted, comma-separated (e.g. youtube.com). Empty: any http(s) link.
+      # Sites whose links are accepted, comma-separated. "*": any http(s) link.
       - key: SUBUL_VIDEO_HOSTS
-        sync: false
+        value: youtube.com,facebook.com,instagram.com,tiktok.com,soundcloud.com,spotify.com
       # Swagger UI / OpenAPI JSON. Keep false in production: they list every admin endpoint.
       - key: SUBUL_API_DOCS_ENABLED
         value: "false"

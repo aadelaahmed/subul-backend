@@ -84,7 +84,20 @@ class VideoLinkParserTest {
             "https://www.instagram.com/reel/Cabc123/?igshid=abc | https://instagram.com/reel/Cabc123",
             "https://www.tiktok.com/@u/video/7123?_r=1&_t=8abc&is_from_webapp=1&sender_device=pc | https://tiktok.com/@u/video/7123",
             "https://m.facebook.com/watch/?v=42&mibextid=x | https://facebook.com/watch?v=42",
-            "https://example.com/v?b=2&a=1 | https://example.com/v?a=1&b=2"})
+            "https://example.com/v?b=2&a=1 | https://example.com/v?a=1&b=2",
+            // Facebook, Instagram and TikTok forms (audit P1-5: the sites accepted at launch)
+            "https://web.facebook.com/watch/?v=42&rdid=Ab1&__tn__=x | https://facebook.com/watch?v=42",
+            "https://fb.com/watch?v=42 | https://facebook.com/watch?v=42",
+            "https://mbasic.facebook.com/reel/9876 | https://facebook.com/reel/9876",
+            "https://www.facebook.com/SomePage/videos/123456/?ref=share | https://facebook.com/SomePage/videos/123456",
+            "https://www.instagram.com/reels/Cabc123/ | https://instagram.com/reel/Cabc123",
+            "https://www.instagram.com/some.user/reel/Cabc123/?igsh=1 | https://instagram.com/reel/Cabc123",
+            "https://instagr.am/p/Cabc123 | https://instagram.com/p/Cabc123",
+            "https://www.instagram.com/some.user/p/Cabc123/ | https://instagram.com/p/Cabc123",
+            "https://m.tiktok.com/@u/video/7123?refer=embed | https://tiktok.com/@u/video/7123",
+            "https://m.soundcloud.com/show/episode-1?utm_source=clipboard | https://soundcloud.com/show/episode-1",
+            "https://open.spotify.com/episode/4rOoJ6Egrf8K2IrywzwOMk?si=a1b2 | https://open.spotify.com/episode/4rOoJ6Egrf8K2IrywzwOMk",
+            "https://open.spotify.com/intl-ar/episode/4rOoJ6Egrf8K2IrywzwOMk | https://open.spotify.com/episode/4rOoJ6Egrf8K2IrywzwOMk"})
     void shareFormsOfTheSameLinkGetOneKey(String link, String expected) {
         assertThat(VideoLinkParser.parse(link).orElseThrow().key()).isEqualTo("other:" + expected);
     }
@@ -94,6 +107,14 @@ class VideoLinkParserTest {
         // "s" is a share marker on x.com but may select content on other sites.
         assertThat(VideoLinkParser.parse("https://example.com/watch?s=3").orElseThrow().key())
                 .isEqualTo("other:https://example.com/watch?s=3");
+    }
+
+    @Test
+    void instagramProfilesAndOtherPagesAreLeftAlone() {
+        assertThat(VideoLinkParser.parse("https://instagram.com/some.user").orElseThrow().key())
+                .isEqualTo("other:https://instagram.com/some.user");
+        assertThat(VideoLinkParser.parse("https://instagram.com/explore/tags/x").orElseThrow().key())
+                .isEqualTo("other:https://instagram.com/explore/tags/x");
     }
 
     @Test

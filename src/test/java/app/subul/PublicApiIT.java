@@ -155,26 +155,37 @@ class PublicApiIT extends IntegrationTest {
         String video = newVideoId();
         long n = System.nanoTime();
         long yt = newClip(admin, youtube(video), 90, bab);
-        long vimeo = newClip(admin, "https://vimeo.com/" + n, 30, bab);
+        long facebook = newClip(admin, "https://web.facebook.com/watch/?v=" + n + "&rdid=x", 30, bab);
         long tiktok = newClip(admin, "https://www.tiktok.com/@u/video/" + n + "?_r=1&is_from_webapp=1", 30, bab);
 
         List items = (List) get("/api/v1/babs/" + slugOf(bab) + "/clips").get("items");
-        Map ytClip = find(items, "id", (int) yt), vimeoClip = find(items, "id", (int) vimeo);
+        Map ytClip = find(items, "id", (int) yt), facebookClip = find(items, "id", (int) facebook);
         Map tiktokClip = find(items, "id", (int) tiktok);
 
         // No YouTube API key in tests: the standard YouTube thumbnail is used (audit P1-2).
         assertThat(((Map) ytClip.get("video")).get("thumbnailUrl"))
                 .isEqualTo("https://i.ytimg.com/vi/" + video + "/hqdefault.jpg");
         assertThat(ytClip.get("opensAtStart")).isEqualTo(true);
-        // Vimeo links can carry the start; TikTok links cannot, and the app is told so (audit P1-3).
-        assertThat(vimeoClip.get("openUrl")).isEqualTo("https://vimeo.com/" + n + "#t=30s");
-        assertThat(vimeoClip.get("opensAtStart")).isEqualTo(true);
-        assertThat(((Map) vimeoClip.get("video")).get("thumbnailUrl")).isNull();
+        // Facebook and TikTok links cannot carry the start, and the app is told so (audit P1-3).
+        assertThat(facebookClip.get("openUrl")).isEqualTo("https://facebook.com/watch?v=" + n);
+        assertThat(facebookClip.get("opensAtStart")).isEqualTo(false);
+        assertThat(((Map) facebookClip.get("video")).get("thumbnailUrl")).isNull();
         assertThat(tiktokClip.get("openUrl")).isEqualTo("https://tiktok.com/@u/video/" + n);
         assertThat(tiktokClip.get("opensAtStart")).isEqualTo(false);
 
         Res resolved = post("/api/v1/admin/videos/resolve", Map.of("url", youtube(video)), admin);
         assertThat(((Map) resolved.get("video")).get("thumbnailUrl"))
                 .isEqualTo("https://i.ytimg.com/vi/" + video + "/hqdefault.jpg");
+    }
+
+    @Test
+    void onlyTheLaunchSitesAreAcceptedByDefault() {
+        // application.yml: youtube, facebook, instagram, tiktok, soundcloud, spotify (audit P1-5).
+        String admin = newAdmin();
+        Res vimeo = post("/api/v1/admin/videos/resolve", Map.of("url", "https://vimeo.com/1"), admin);
+        assertFieldError(vimeo, "url");
+        Res instagram = post("/api/v1/admin/videos/resolve",
+                Map.of("url", "https://www.instagram.com/reel/C" + System.nanoTime() + "/"), admin);
+        assertThat(instagram.status()).isEqualTo(200);
     }
 }

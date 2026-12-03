@@ -35,6 +35,14 @@ class SmallHelpersTest {
         assertThat(OpenUrls.opensAtStart("other", "https://cdn.example.com/a/lesson.mp3", 90)).isTrue();
         assertThat(OpenUrls.opensAtStart("other", "https://tiktok.com/@u/video/7", 90)).isFalse();
         assertThat(OpenUrls.opensAtStart("other", "https://tiktok.com/@u/video/7", 0)).isTrue();
+
+        // SoundCloud takes the start as #t=m:ss; Spotify episode links cannot carry one.
+        assertThat(OpenUrls.forClip("other", "x", "https://soundcloud.com/show/ep", 90))
+                .isEqualTo("https://soundcloud.com/show/ep#t=1:30");
+        assertThat(OpenUrls.forClip("other", "x", "https://soundcloud.com/show/ep", 3725))
+                .isEqualTo("https://soundcloud.com/show/ep#t=1:02:05");
+        assertThat(OpenUrls.opensAtStart("other", "https://soundcloud.com/show/ep", 90)).isTrue();
+        assertThat(OpenUrls.opensAtStart("other", "https://open.spotify.com/episode/X", 90)).isFalse();
     }
 
     @Test

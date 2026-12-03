@@ -81,7 +81,7 @@ and doc 09 (Render + Neon); set Render's auto-deploy to wait for CI.
 | `SUBUL_APPLE_AUDIENCES` | iOS bundle id (and Services ID for web) | To enable Apple sign-in |
 | `SUBUL_ADMIN_EMAILS` | Verified emails that become admin on sign-in | To bootstrap admins |
 | `YOUTUBE_API_KEY` | YouTube Data API v3 key | Optional; without it, titles and durations are not fetched |
-| `SUBUL_VIDEO_HOSTS` | Sites whose links are accepted, e.g. `youtube.com,vimeo.com` (`youtube.com` covers youtu.be too) | Optional; empty accepts any http(s) link |
+| `SUBUL_VIDEO_HOSTS` | Sites whose links are accepted (`youtube.com` covers youtu.be, `facebook.com` covers fb.watch, `spotify.com` covers spotify.link, subdomains included) | Optional; default `youtube.com,facebook.com,instagram.com,tiktok.com,soundcloud.com,spotify.com`; `*` accepts any http(s) link |
 | `SUBUL_API_DOCS_ENABLED` | `true` serves Swagger UI and `/v3/api-docs` | Optional; off by default (on in the `dev` profile) |
 
 `.env.example` lists them all. Spring doesn't read `.env` by itself: export the variables, or set them in your IDE run configuration or container platform.

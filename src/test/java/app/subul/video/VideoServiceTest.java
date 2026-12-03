@@ -18,6 +18,8 @@ import java.time.ZoneOffset;
 import java.util.Optional;
 
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.http.HttpStatus;
 
 import app.subul.TestFixtures;
@@ -154,6 +156,40 @@ class VideoServiceTest {
                 HttpStatus.BAD_REQUEST);
         assertThat(e.fieldErrors()).containsKey("url");
         assertThat(e.getMessage()).contains("tiktok.com").contains("youtube.com");
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {
+            "https://youtu.be/dQw4w9WgXcQ",
+            "https://www.facebook.com/watch/?v=42",
+            "https://web.facebook.com/SomePage/videos/123",
+            "https://fb.watch/abcDEF/",
+            "https://www.instagram.com/reel/Cabc123/",
+            "https://www.tiktok.com/@u/video/7123",
+            "https://vm.tiktok.com/ZMabc/",
+            "https://soundcloud.com/show/episode-1",
+            "https://on.soundcloud.com/AbC12",
+            "https://open.spotify.com/episode/4rOoJ6Egrf8K2IrywzwOMk?si=abc",
+            "https://spotify.link/AbC12"})
+    void theLaunchSitesAcceptEveryFormOfTheirLinks(String link) {
+        launchSites().requireAllowedHost(ref(link));
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"https://vimeo.com/1", "https://x.com/u/status/1", "https://example.com/talk.mp4",
+            "https://notfacebook.com/watch?v=1", "https://fb.watch.evil.com/a", "https://spotify.link.evil.com/a"})
+    void theLaunchSitesRefuseEverythingElse(String link) {
+        var e = assertApiError(() -> launchSites().requireAllowedHost(ref(link)), HttpStatus.BAD_REQUEST);
+        assertThat(e.fieldErrors()).containsKey("url");
+    }
+
+    @Test
+    void aStarAcceptsEverySite() {
+        allowing("youtube.com", "*").requireAllowedHost(ref("https://vimeo.com/1"));
+    }
+
+    private VideoService launchSites() {
+        return allowing("youtube.com", "facebook.com", "instagram.com", "tiktok.com", "soundcloud.com", "spotify.com");
     }
 
     @Test
