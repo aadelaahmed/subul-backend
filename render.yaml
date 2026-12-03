@@ -1,0 +1,48 @@
+# Render Blueprint for the Subul API (see doc 09, "Deploy, step by step").
+# Render → New → Blueprint → pick this repo. Values marked sync: false are asked for once, in the
+# Render dashboard, and never stored here. The database is Neon (free), not a Render database.
+services:
+  - type: web
+    name: subul-api
+    runtime: docker
+    dockerfilePath: ./Dockerfile
+    region: frankfurt          # close to Egypt and the Gulf, and to Neon's Frankfurt region
+    plan: starter              # 512 MB, always on (the free plan sleeps after 15 minutes)
+    healthCheckPath: /actuator/health
+    autoDeploy: true           # every push to main deploys, after GitHub CI passes if "wait for CI" is on
+    envVars:
+      # From Neon: Connection details → "Java" (JDBC). Host and database only; user and password below.
+      # e.g. jdbc:postgresql://ep-xxx-pooler.eu-central-1.aws.neon.tech/subul?sslmode=require
+      - key: SUBUL_DB_URL
+        sync: false
+      - key: SUBUL_DB_USER
+        sync: false
+      - key: SUBUL_DB_PASSWORD
+        sync: false
+      # Render makes a random 256-bit value once; changing it later signs everybody out.
+      - key: SUBUL_JWT_SECRET
+        generateValue: true
+      # Comma-separated. Web client id + Android + iOS client ids from Google Cloud (doc 04).
+      - key: SUBUL_GOOGLE_CLIENT_IDS
+        sync: false
+      # The iOS bundle id, once Apple sign-in is on. Leave empty until then.
+      - key: SUBUL_APPLE_AUDIENCES
+        sync: false
+      # Who becomes an admin on first Google sign-in, comma-separated.
+      - key: SUBUL_ADMIN_EMAILS
+        sync: false
+      # Only for a web version or web admin, e.g. https://admin.subul.app. Empty for the phone apps.
+      - key: SUBUL_CORS_ORIGINS
+        sync: false
+      # Public contact email shown on /privacy and /delete-account (the links Play asks for).
+      - key: SUBUL_CONTACT_EMAIL
+        sync: false
+      # YouTube Data API v3 key: titles, thumbnails and lengths of videos. Optional but recommended.
+      - key: YOUTUBE_API_KEY
+        sync: false
+      # Sites whose links are accepted, comma-separated (e.g. youtube.com). Empty: any http(s) link.
+      - key: SUBUL_VIDEO_HOSTS
+        sync: false
+      # Swagger UI / OpenAPI JSON. Keep false in production: they list every admin endpoint.
+      - key: SUBUL_API_DOCS_ENABLED
+        value: "false"

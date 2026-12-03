@@ -1,0 +1,126 @@
+# Subul backend
+
+REST API for **Subul (سُبُل)**: Islamic lessons and podcast clips organized into *abwab*, topics a person opens when they need them.
+
+Java 17+ (Docker image and CI use 21) · Spring Boot 4.1 · PostgreSQL · Flyway · plain SQL via `JdbcClient` · JWT auth (Google / Apple sign-in).
+
+## Run it locally
+
+```bash
+docker compose up -d                       # PostgreSQL 17 on localhost:5432 (db/user/pass: subul)
+SPRING_PROFILES_ACTIVE=dev mvn spring-boot:run
+```
+
+Then open <http://localhost:8080/swagger-ui.html>.
+
+The `dev` profile sets a throwaway JWT secret and enables `POST /api/v1/auth/dev`. Use that endpoint to get a token without a Google or Apple account:
+
+```bash
+curl -s localhost:8080/api/v1/auth/dev -H 'Content-Type: application/json' \
+     -d '{"name":"Mahmoud","admin":true}'
+```
+
+Paste `accessToken` into Swagger's **Authorize** button, or run the ready-made walkthrough in `http/subul-api.http` (IntelliJ HTTP Client).
+
+## Run locally without installing PostgreSQL
+
+```bash
+SPRING_PROFILES_ACTIVE=dev mvn spring-boot:test-run
+```
+
+Starts the real app on :8080 with a throw-away PostgreSQL (Docker if it is running, embedded otherwise), dev sign-in on.
+Data lasts only while it runs; for a database that keeps data, use `compose.yaml`.
+
+## Scenario kit (Windows scripts)
+
+Named, repeatable flows that drive the running backend exactly as the app does (code in
+`../subul-app/lib/dev/scenarios`). Each script starts the backend as above, on 127.0.0.1 only, unless one
+is already running on 8080.
+
+| Script | What it does |
+|---|---|
+| `run-scenarios.bat` | All checks, then stops the backend. Results: `scenarios.log`, `scenario-report.md` |
+| `run-scenarios.bat admin review` | Only the named scenarios. Add `-KeepRunning` to leave the backend up |
+| `start-demo.bat` | Backend + demo data (`seed`) + the app in Edge, to click through by hand. `-Lan` lets a phone on the same Wi-Fi in |
+| `stop-backend.bat` | Stops whatever backend is on 8080 |
+| `check-all.bat` | Backend tests, Flutter analyze + tests, then every scenario |
+
+| Scenario | Proves |
+|---|---|
+| `browse` | Home, a bab page by page, a clip opening at its time, 404s, all without an account |
+| `admin` | Dashboard cycle: hidden bab, add items (time from the link or typed), reorder, publish, edit, hide, delete, and what users see after each |
+| `suggest` | Suggest form checks (reason, link, hidden bab, times), start time from the link, "my suggestions", users see only their own |
+| `review` | Two link forms of one video grouped, accept as new, attach to the same or an existing clip, reject with a note, what each user sees |
+| `security` | 401 without or with a broken token, 403 for users on admin calls, stale tokens ignored on public reads, CORS origins |
+| `seed` | Demo abwab and clips marked [تجريبي], one hidden bab, waiting suggestions. Not part of `all` |
+
+The same scenarios run in the app (Account › فحص الخادم, debug builds), and directly:
+`dart run tool/scenarios.dart --list` in `../subul-app`.
+
+## Tests
+
+```bash
+mvn test      # 10 unit test classes: parsing, services, tokens, YouTube client (no Docker)
+mvn verify    # + 5 integration test classes (*IT.java) against PostgreSQL in Testcontainers (Docker required)
+SUBUL_TEST_DB=embedded mvn verify   # force the embedded PostgreSQL (picked automatically when Docker is not running)
+```
+
+On Windows without Docker, double-click `run-tests.bat`: it finds a JDK 17/21 (IntelliJ's `%USERPROFILE%\.jdks` first, downloads one only if none), uses IntelliJ's bundled Maven, runs `mvn verify` on the embedded database and writes `run-tests.log`, `mvn-verify.log` and `test-summary.log`.
+
+CI runs `mvn verify`, then builds the Docker image, on every push to `main` and every pull request. The workflow
+lives in `ci/ci.yml`; `setup-ci.bat` copies it to `.github/workflows/` before the first push. Deploying: `render.yaml`
+and doc 09 (Render + Neon); set Render's auto-deploy to wait for CI.
+
+## Configuration
+
+| Env var | What | Needed |
+| --- | --- | --- |
+| `SUBUL_DB_URL`, `SUBUL_DB_USER`, `SUBUL_DB_PASSWORD` | PostgreSQL connection | Prod |
+| `SUBUL_JWT_SECRET` | HS256 secret for our tokens, 32+ bytes | Prod (startup fails without it) |
+| `SUBUL_GOOGLE_CLIENT_IDS` | Comma-separated OAuth client ids of our apps | To enable Google sign-in |
+| `SUBUL_APPLE_AUDIENCES` | iOS bundle id (and Services ID for web) | To enable Apple sign-in |
+| `SUBUL_ADMIN_EMAILS` | Verified emails that become admin on sign-in | To bootstrap admins |
+| `YOUTUBE_API_KEY` | YouTube Data API v3 key | Optional; without it, titles and durations are not fetched |
+| `SUBUL_VIDEO_HOSTS` | Sites whose links are accepted, e.g. `youtube.com,vimeo.com` (`youtube.com` covers youtu.be too) | Optional; empty accepts any http(s) link |
+| `SUBUL_API_DOCS_ENABLED` | `true` serves Swagger UI and `/v3/api-docs` | Optional; off by default (on in the `dev` profile) |
+
+`.env.example` lists them all. Spring doesn't read `.env` by itself: export the variables, or set them in your IDE run configuration or container platform.
+
+Other settings live in `src/main/resources/application.yml` (`app.submissions.review-window`, `app.submissions.max-per-day`, `app.auth.token-ttl`).
+
+## API at a glance
+
+| Who | Endpoints |
+| --- | --- |
+| Anyone | `GET /api/v1/babs`, `/babs/{slug}`, `/babs/{slug}/clips`, `/clips/{id}`, `/sources`, `/sources/{id}/clips` |
+| Sign-in | `POST /api/v1/auth/google`, `/auth/apple` (and `/auth/dev` in dev) |
+| Signed-in user | `GET /api/v1/me`, `POST /api/v1/submissions`, `GET /api/v1/me/submissions` |
+| Admin | `/api/v1/admin/babs`, `/admin/sources`, `/admin/clips`, `/admin/videos/resolve`, `/admin/submissions` (+ `/{id}/accept`, `/{id}/reject`), `PUT /admin/babs/{id}/clips/order` |
+
+Lists use cursor pagination: pass `nextCursor` back as `?cursor=`. Errors are RFC 9457 `application/problem+json`.
+
+## Code layout
+
+```
+app.subul
+├── bab          abwab: public list/page, admin CRUD and clip ordering
+├── clip         clips: the core unit; shared create/update logic
+├── source       shows and channels
+├── video        link parsing, YouTube metadata, the videos table
+├── submission   user suggestions, review queue, hourly expiry job
+├── auth         Google/Apple ID token checks, our JWTs, /me
+├── common       errors, cursor pagination, JDBC helpers
+└── config       security, properties, OpenAPI, clock
+```
+
+Each feature package holds its repository (SQL), service (rules) and controller (HTTP). Schema changes go in a new `src/main/resources/db/migration/V<n>__<what>.sql`; never edit a migration that has run.
+
+## What was verified before handoff
+
+This code was written in an environment without access to Maven Central, so **the first full `mvn verify` happens on your machine**. Here is what was checked before handoff:
+
+- Both migrations applied to a real PostgreSQL 16, and every repository query ran against sample data. All 8 database constraints rejected the bad data they should.
+- The pure-Java logic was compiled and run: link parsing (12 YouTube URL forms), start times, open URLs, durations, cursors.
+- All main code and all tests compiled against stand-ins for the Spring, JUnit, Mockito and AssertJ APIs. That catches internal mistakes, but not a wrong Spring method name.
+
+If the first build reports a missing class or method, it's most likely a Spring Boot 4 package rename. The Boot 4 migration guide covers those.

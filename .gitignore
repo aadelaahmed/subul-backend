@@ -1,0 +1,19 @@
+target/
+.idea/
+*.iml
+.vscode/
+.DS_Store
+.env
+# logs and reports written by the check scripts
+*.log
+*.log.err
+scenario-report.md
+
+# secrets and local overrides (.env.example stays)
+.env.*
+!.env.example
+# local Claude Code settings (skills and agents in .claude/ are shared on purpose)
+.claude/settings.local.json
+# OS files
+Thumbs.db
+desktop.ini

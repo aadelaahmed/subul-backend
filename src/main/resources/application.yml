@@ -1,0 +1,66 @@
+server:
+  # Platforms like Render and Railway tell the app which port to use in PORT.
+  port: ${PORT:8080}
+  # Behind the platform's HTTPS proxy: trust X-Forwarded-* so links (e.g. Swagger) use https.
+  forward-headers-strategy: framework
+
+spring:
+  application:
+    name: subul
+  datasource:
+    url: ${SUBUL_DB_URL:jdbc:postgresql://localhost:5432/subul}
+    username: ${SUBUL_DB_USER:subul}
+    password: ${SUBUL_DB_PASSWORD:subul}
+  flyway:
+    locations: classpath:db/migration
+  mvc:
+    problemdetails:
+      enabled: true
+  threads:
+    virtual:
+      enabled: true
+
+management:
+  endpoints:
+    web:
+      exposure:
+        include: health,info
+
+# API docs (Swagger UI and the OpenAPI JSON) describe every endpoint, admin ones included, so they are
+# off unless SUBUL_API_DOCS_ENABLED=true. The dev profile turns them on.
+springdoc:
+  api-docs:
+    enabled: ${SUBUL_API_DOCS_ENABLED:false}
+  swagger-ui:
+    enabled: ${SUBUL_API_DOCS_ENABLED:false}
+    path: /swagger-ui.html
+
+app:
+  auth:
+    # HS256 secret for the JWTs this server issues. At least 32 bytes. Must be set in production.
+    jwt-secret: ${SUBUL_JWT_SECRET:}
+    token-ttl: 14d
+    # OAuth client ids of our apps (Android, iOS, web). A Google ID token must be issued for one of them.
+    google-client-ids: ${SUBUL_GOOGLE_CLIENT_IDS:}
+    # Apple "aud" values: the iOS bundle id (and the Services ID if we add web sign-in).
+    apple-audiences: ${SUBUL_APPLE_AUDIENCES:}
+    # Anyone signing in with one of these verified emails becomes an admin.
+    admin-emails: ${SUBUL_ADMIN_EMAILS:}
+  cors:
+    # Browser origins allowed to call the API (web front end, admin panel, Flutter web). Comma-separated
+    # patterns such as https://subul.app. Not needed for the Android/iOS app.
+    allowed-origins: ${SUBUL_CORS_ORIGINS:}
+  site:
+    # Shown on /privacy and /delete-account (and in the Play listing). Empty: those lines are left out.
+    contact-email: ${SUBUL_CONTACT_EMAIL:}
+  submissions:
+    review-window: 7d
+    max-per-day: 20
+  videos:
+    # Sites whose links may be suggested or added, comma-separated, e.g. youtube.com,vimeo.com
+    # ("youtube.com" covers every YouTube form, youtu.be included; a site covers its subdomains).
+    # Empty: any http(s) link is accepted.
+    allowed-hosts: ${SUBUL_VIDEO_HOSTS:}
+  youtube:
+    # YouTube Data API v3 key. Optional in dev: without it, resolving a link only parses the id.
+    api-key: ${YOUTUBE_API_KEY:}

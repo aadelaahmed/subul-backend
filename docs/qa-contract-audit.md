@@ -1,0 +1,153 @@
+# Subul — QA Contract Audit
+
+Audit date: 2026-12-03. Scope: `subul-backend` (Spring Boot 4.1.1) and `subul-app` (Flutter 3.50), read-only review, no code changed.
+Baseline at audit time: backend tests green, `flutter analyze` clean, 59 Flutter tests, live scenario kit 129/129.
+**Status (admin batch, 2026-12-03):** P2-4, P2-6, P2-11 fixed; import screen failure paths tested. Backend 230/230, Flutter analyze clean + 145/145, live scenarios 129/129.
+**Status (Task 4, 2026-12-03):** app follow-ups done (P1-3 clip button, 401 on account deletion = signed out cleanly); every list screen tested in loading/empty/error+retry/populated. Found and fixed: "Retry" on the home screen and on the suggest form's bab list threw `setState() callback argument returned a Future` (debug builds). Flutter analyze clean, 131/131 tests.
+**Status (Task 3, 2026-12-03):** P1-1, P1-2, P1-3 (backend), P2-1, P2-2, P2-8, P2-10 fixed; P1-5 switch added, decision pending; P2-5 deferred. Backend 227/227 (139 unit + 88 IT), Flutter 76/76, live scenarios 129/129 against the new backend.
+**Earlier:** P2-12 and P2-13 fixed on 2026-12-03 (Flutter analyze clean, 76/76 tests incl. 12 layout cases). P0-1, P0-2 and P1-4 fixed on 2026-12-03 (backend 101 unit + 74 IT, Flutter 64 tests, scenarios 129/129). Line numbers below are as audited, before those fixes.
+
+Paths are abbreviated: **BE** = `subul-backend/src/main/java/app/subul/`, **APP** = `subul-app/lib/`.
+
+---
+
+## 1. Screen-to-API inventory
+
+Role: **public** = no token, **USER** = any signed-in user, **ADMIN** = `role=admin`. "States" lists what the screen actually renders (L = loading, E = error + retry, ∅ = empty, P = populated).
+
+### End-user screens
+
+| # | Screen (file) | Role | States | Endpoints |
+|---|---|---|---|---|
+| U1 | Abwab list — `APP features/abwab/abwab_screen.dart` | public | L E ∅ P, pull-to-refresh | `GET /api/v1/babs` (:27, :31) |
+| U2 | Bab clips — `APP features/bab/bab_screen.dart` | public | L E ∅ P, infinite scroll | `GET /api/v1/babs/{slug}/clips?cursor&limit` (:52) |
+| U3 | Clip detail — `APP features/clip/clip_screen.dart` | public | P only (data passed in); next-clip loads more via U2's callback | none directly; opens `clip.openUrl` externally (:57) |
+| U4 | Suggest a clip — `APP features/suggest/suggest_screen.dart` | USER | bab dropdown L/E; form validation; sending; field-level server errors | `GET /api/v1/babs` (:72), `POST /api/v1/submissions` (:93) |
+| U5 | My suggestions — `APP features/suggestions/my_suggestions_screen.dart` | USER | L E ∅ P, paged | `GET /api/v1/me/submissions?cursor&limit` (:65) |
+| U6 | Account — `APP features/account/account_screen.dart` | USER (shows U7 when signed out) | P; delete confirm | `DELETE /api/v1/me` (:39); `GET /api/v1/me` at start-up (`APP main.dart:27`) |
+| U7 | Sign-in — `APP features/account/sign_in_view.dart` | public | busy / error snackbar | `POST /api/v1/auth/google` (:44), `POST /api/v1/auth/dev` (:58, debug builds only) |
+| — | Home shell — `APP app/home_shell.dart` | public | — | none (tabs) |
+| — | Privacy / delete-account web pages | public | static HTML | `GET /privacy`, `GET /delete-account` (`BE site/PublicPagesController.java:36,41`) |
+
+### Admin screens (entry only from Account when `session.isAdmin`, `account_screen.dart:64`)
+
+| # | Screen (file) | States | Endpoints |
+|---|---|---|---|
+| A1 | Dashboard — `APP features/admin/dashboard_screen.dart` | L E ∅ P (:129–152, :244) | `GET /api/v1/admin/babs` (:44), `GET /api/v1/admin/submissions` (pending count, :47), `POST /api/v1/admin/babs` (:70) |
+| A2 | Bab form dialog — `APP features/admin/admin_babs_screen.dart` | client validation | (caller does the POST/PUT) |
+| A3 | Admin bab (clips + reorder) — `APP features/admin/admin_bab_screen.dart` | L E ∅ P | `GET /api/v1/admin/babs/{id}/clips` (:60), `PUT /api/v1/admin/babs/{id}` (:70), `PUT /api/v1/admin/babs/{id}/clips/order` (:95) |
+| A4 | Clip editor — `APP features/admin/clip_editor_screen.dart` | L E P, busy on resolve/save | `GET /api/v1/admin/babs` (:65), `GET /api/v1/sources` (:66), `GET /api/v1/admin/clips/{id}` (:68), `POST /api/v1/admin/videos/resolve` (:97), `POST /api/v1/admin/clips` (:124), `PUT /api/v1/admin/clips/{id}` (:135), `DELETE /api/v1/admin/clips/{id}` (:172) |
+| A5 | Review queue (+ accept/reject dialogs) — `APP features/admin/review_screen.dart` | L E ∅ P (:94–97), status filter | `GET /api/v1/admin/submissions?status` (:29, :35), `POST …/{id}/accept` (:45), `POST …/{id}/reject` (:53) |
+| A6 | Sources (+ form dialog) — `APP features/admin/sources_screen.dart` | L E ∅ P | `GET /api/v1/sources` (:25), `POST/PUT/DELETE /api/v1/admin/sources[/{id}]` (:42, :45, :75) |
+| A7 | Import clips — `APP features/admin/import/import_screen.dart` (parser `clip_import.dart`) | parse preview, per-row result | `GET /api/v1/admin/babs` (:53), `GET /api/v1/sources` (:84), `POST /api/v1/admin/sources` (:91), `POST /api/v1/admin/clips` per row (:111) |
+| D1 | Backend check (scenario runner) — `APP dev/backend_check_screen.dart` | dev only (`AppConfig.devLogin`, `account_screen.dart:86`) | runs the scenario kit against any base URL |
+
+**Backend endpoints not used by the app:** `GET /api/v1/babs/{slug}`, `GET /api/v1/clips/{id}`, `GET /api/v1/sources/{id}/clips`, `GET /api/v1/admin/babs/{id}`, `DELETE /api/v1/admin/babs/{id}`, `POST /api/v1/auth/apple`. Harmless, but `DELETE bab` and Apple sign-in have no UI (see P2-6, P2-7).
+
+---
+
+## 2. API contract & schema diff
+
+Common contract (verified): JSON over `/api/v1`; errors are RFC 9457 `application/problem+json` with `detail` and, for field problems (bean validation and, since P1-4, business rules), an `errors` map field→message (`BE common/GlobalExceptionHandler.java:49–57`). Flutter reads `detail`/`title`/`errors` (`APP core/api_exception.dart:36–51`). Pagination is cursor-based `{items, nextCursor}` with `cursor`, `limit` query params (`BE common/Page.java:22`, `APP core/paged.dart`). Dates are ISO-8601 with offset, parsed by `DateTime.parse` (`APP models/models.dart:6`). Status codes used: 200/201/204, 400, 401, 403, 404, 409 (DB integrity), 429 (daily suggestion limit), 503 (provider not configured).
+
+| Endpoint | Request / response vs Flutter model | Result |
+|---|---|---|
+| `POST /auth/google`, `/auth/dev` → `LoginResponse{accessToken, expiresAt, user: Me}` | `LoginResponse.fromJson` (`models.dart:165–175`) | ✅ names/types match. ⚠️ `user.displayName` nullable on server, non-null in app — **P0-1** |
+| `GET /me` → `Me{id, displayName, email?, role}` (`BE auth/AuthController.java:51`) | `Me.fromJson` (`models.dart:145–160`): `displayName as String` | ❌ nullability mismatch — **P0-1**. `role` is lower-case `user`/`admin`; app lower-cases before compare (`:154`) ✅ |
+| `DELETE /me` → 204 | `SubulApi.deleteMe` | ✅ |
+| `GET /babs` → `Bab[]` | `Bab.fromJson` (`:22–24`) | ✅ |
+| `GET /babs/{slug}/clips` → `Page<ClipView>` | `Clip.fromJson` (`:97–101`), `Video` (`:32–52`) | ✅ `openUrl` non-null, `thumbnailUrl`/`title`/`channelTitle` nullable on both sides |
+| `POST /submissions` `{url, babId, startSec?, endSec?, reason}` → `MySubmission` | `SubulApi.suggest`, `MySubmission.fromJson` (`:202–235`) | ✅ fields match. ⚠️ business-rule 400s have no `errors` map — **P1-4** |
+| `GET /me/submissions` → `Page<MySubmission>` | `status` parsed with `unknown` fallback (`:187`) | ✅ enum `pending/accepted/rejected/expired` safe against new values |
+| `GET /admin/submissions?status` → `ReviewGroup[]{videoKey, count, earliestExpiresAt, existingClips, items: SubmissionRow[]}` | `SubmissionRow.userName as String` (`models.dart:403`) | ❌ `user_name` comes from nullable `users.display_name` (`BE submission/SubmissionRepository.java:31`) — **P0-2**. List is unpaged — **P2-3** |
+| `POST /admin/submissions/{id}/accept` / `reject` | `AdminApi.accept/reject` | ✅ |
+| `GET/POST/PUT /admin/babs`, `PUT …/clips/order` | `AdminBab`, `BabFormDialog` | ✅ paths and fields. Client slug regex mirrors `SLUG` (`BE bab/AdminBabController.java:31`) ✅; client has no `maxLength` for name (120) / slug (60) / description (500) — **P2-4** |
+| `GET/POST/PUT/DELETE /admin/clips[/{id}]` `{url|videoId, sourceId?, startSec?, endSec?, title, summary?, published?, babIds[]}` | `AdminApi.createClip/updateClip` | ✅. Title `maxLength 200`, summary `1000` in app match server |
+| `POST /admin/videos/resolve` `{url, sourceId?}` → `ResolvedVideo{…, startSecInLink?}` | `ResolvedVideo.fromJson` (`:306–324`) | ✅ |
+| `GET /sources`, `POST/PUT/DELETE /admin/sources` | `Source.fromJson` (`:136–139`) | ✅. Delete is 204; videos keep `source_id = NULL` (FK `ON DELETE SET NULL`) ✅ |
+
+No path, method, field-name, enum-value or date-format mismatches were found beyond the nullability items above.
+
+---
+
+## 3. Security & role guard check
+
+| Check | Backend | App | Verdict |
+|---|---|---|---|
+| All admin endpoints require ADMIN | Single matcher `/api/v1/admin/**` → `hasRole("ADMIN")` (`BE config/SecurityConfig.java:64`); every admin controller lives under that prefix (`AdminBabController` `/api/v1/admin/babs`, `AdminVideoController` `/api/v1/admin/videos`, `ClipController:84–117`, `SourceController:72–90`, `SubmissionController:89–104`) | Admin entry hidden unless `session.isAdmin` (`account_screen.dart:64`) | ✅ **No admin endpoint lacks role enforcement.** |
+| USER endpoints require a token | `POST /submissions`, `GET/DELETE /me`, `GET /me/submissions` fall to `authenticated()` | Suggest/My suggestions require sign-in | ✅ |
+| Public reads ignore bad tokens | `BearerTokenResolver` skips tokens on public GETs and `/auth` POSTs | `onUnauthorized` only fires when a token was sent (`APP core/api_client.dart:82`) | ✅ |
+| Role freshness | Role is read from the JWT `roles` claim (`BE auth/TokenService.java:45`), TTL 14 days; never re-checked against `users.role` | Cached `Me` refreshed on app start only (`main.dart:27`) | ✅ fixed: role read from the DB on every request (**P1-1**) |
+| Dev login | `POST /auth/dev` returns 404 unless `app.auth.dev-login-enabled` (`AuthController.java:79`; only `application-dev.yml:7` sets it) | Button only when `DEV_LOGIN` (defaults to debug builds, `core/config.dart:19`); `release.json` sets `false` | ✅, but it can mint an ADMIN token — **P2-1** guard |
+| API docs exposure | `/v3/api-docs/**`, `/swagger-ui/**` `permitAll` in all profiles (`SecurityConfig.java:60`, `application.yml:29`) | — | ⚠️ full admin API map public in production — **P2-2** |
+| Client-side admin screens | Admin screens have no own guard; a 403 shows "هذه الصفحة للمشرفين فقط." (`APP common/messages.dart:9`) | — | ✅ acceptable: server is the authority |
+| Abuse limits | Only suggestions are rate-limited (per user/day, 429) | — | ⚠️ no limit on `/auth/*` — **P2-5** |
+
+---
+
+## 4. Video link & category edge-case audit
+
+**Pipeline:** link → `VideoLinkParser.parse` (`BE video/VideoLinkParser.java:33–70`) → `VideoRef{platform: youtube|other, externalId, canonicalUrl, startSec}` → `videos` row (unique `platform, external_id`) → YouTube metadata only if API key set (`BE video/YouTubeClient.java:45–48`) → `openUrl` built server-side (`BE video/OpenUrls.java:12–18`) → app opens it externally (`clip_screen.dart:57`) and shows `thumbnailUrl` or a placeholder (`APP common/widgets.dart` `VideoThumb`, `errorBuilder` falls back) ✅.
+
+**Accepted input:** any `http(s)` URL with a dotted host; a missing scheme gets `https://` (:38–40). Plain words, `ftp:`, `javascript:` are rejected (400) ✅.
+
+| Platform / form | Behaviour today | Gap |
+|---|---|---|
+| YouTube `watch?v=`, `youtu.be/`, `shorts/`, `live/`, `embed/`, `v/`, `e/`, `m.`, `music.`, `youtube-nocookie.com`, `www.` | Unified to `youtube:<11-char id>`; `t`, `start`, `#t=` read as `90`, `90s`, `1h2m3s` (:114–142) | ✅. Not handled: `t=1:30`-style, `youtube.com/clip/…` (clip ids), `?app=desktop` on `m.` (fine), `attribution_link` (rare) — **P2-8** |
+| YouTube thumbnail | Only from the Data API; **null when `YOUTUBE_API_KEY` is unset** | Thumbnail is deterministic (`i.ytimg.com/vi/<id>/hqdefault.jpg`) — **P1-2** |
+| YouTube deleted/private video | Metadata empty → row saved without title; thumbnail 404 → placeholder | No broken-link detection after creation — **P2-9** |
+| Vimeo / TikTok / Instagram / X / direct `.mp4` | All stored as `other`, key = normalized URL (lower-case host, no `www.`, no fragment, no `utm_*`/`si`/`feature`/`fbclid`/`gclid`/`pp`, no `t`/`start`, no trailing `/`) (:91–112) | No title, duration or thumbnail ever; admin must type the title |
+| `other` + start time | `t`/`start`/`#t=` parsed into `startSec`, but **removed from the stored URL**, and `OpenUrls` returns the stored URL unchanged | App shows "شاهد من الدقيقة 1:30" but the video opens at 0:00 — **P1-3** |
+| `other` duplicates | `twitter.com` vs `x.com`; Instagram `igsh=`/`igshid=`, TikTok `_r=`/`_t=`, `is_from_webapp=`; query-param order; `http` vs `https` collapse to https | Same video gets several keys → duplicate videos and split review groups — **P2-10** |
+| Non-video `other` links (e.g. `https://example.com`) | Accepted as a suggestion and as a clip | No allow-list of supported hosts — **P1-5** (product decision) |
+| Client-side checks | Suggest and clip editor only check "not empty" (`suggest_screen.dart:138–142`, `clip_editor_screen.dart:219`) | Server 400 for a bad link has no `errors.url`, so the inline URL hint never shows — part of **P1-4** |
+| Category (bab) | Suggestions must target a **published** bab (`BE submission/SubmissionService.java:71–73`); clips need ≥1 valid bab (`BE clip/ClipService.java:102–106`); bab FK on submissions is `RESTRICT` | ✅. Import maps bab names in Arabic/English (`clip_import.dart`) ✅ |
+| Clip timing | `start ≥ 0`, `end > start`; end checked against duration only when duration is known (`ClipService.java:88–95`) | Without an API key no upper bound is enforced (acceptable; note for QA) |
+
+---
+
+## 5. Prioritized bug & gap list
+
+### P0 — blockers / contract mismatches
+
+| ID | Issue | Where | Fix direction |
+|---|---|---|---|
+| P0-1 ✅ fixed 2026-12-03 | `Me.displayName` is non-null in the app but nullable on the server (`users.display_name` nullable; Google/Apple `name` claim optional). A null crashes sign-in and start-up `/me` parsing with a `TypeError`. | APP `models/models.dart:148,158`; BE `auth/AuthController.java:51`, `auth/IdTokenVerifier.java:91`, `db/migration/V1__init_schema.sql:30` | Server: fall back to email local-part or "مستخدم" at login. App: read as `String?` with a fallback. Add a contract test with a null name. |
+| P0-2 ✅ fixed 2026-12-03 | `SubmissionRow.userName` is non-null in the app; one submitter without a name breaks the **whole admin review queue**. | APP `models/models.dart:382,403`; BE `submission/SubmissionRepository.java:31` | Same as P0-1 (`COALESCE` in SQL + nullable in app). |
+
+### P1 — functional / validation / security gaps
+
+| ID | Issue | Where | Fix direction |
+|---|---|---|---|
+| P1-1 ✅ fixed 2026-12-03 | Roles come only from the JWT for 14 days; a demoted or deleted admin keeps admin access. | BE `config/SecurityConfig.java:66,106` (`rolesFromClaim`), `auth/TokenService.java:45` | Re-read role from DB for `/api/v1/admin/**` (cached a few minutes), or a `token_version` column, or a shorter TTL. **Fix:** `auth/UserRoles` reads the role from the DB on every signed-in request; a deleted user's token is 401 everywhere (incl. a repeated `DELETE /me`), a demoted admin is 403 at once, the `roles` claim is ignored. Tests: `UserRolesTest`, `SecurityIT`. |
+| P1-2 ✅ fixed 2026-12-03 | No thumbnail for YouTube clips when the API key is missing or the quota is exhausted. | BE `video/VideoService.java:44–51`, `video/YouTubeClient.java:45–48` | Default `thumbnailUrl` to `https://i.ytimg.com/vi/<id>/hqdefault.jpg` for YouTube when metadata is missing. **Fix:** `video/Thumbnails` falls back to `i.ytimg.com/vi/<id>/hqdefault.jpg` in clip JSON and admin resolve. Tests: `SmallHelpersTest`, `PublicApiIT`. |
+| P1-3 ✅ fixed 2026-12-03 (backend + app) | Non-YouTube clips ignore `startSec` when opened, while the UI promises "watch from minute X". | BE `video/OpenUrls.java:12–18`, `video/VideoLinkParser.java:103` | Append `#t=<sec>` for Vimeo/direct media; for hosts with no deep link, change the button text when `platform != youtube`. **Fix:** `OpenUrls` adds `#t=Ns` for Vimeo and `#t=N` for direct media files; new clip field `opensAtStart` (false for TikTok/Instagram/X…). **App (Task 4):** `Clip.opensAtStart` parsed (older servers: YouTube-only fallback); the clip screen says "شاهد الفيديو" and tells the user which minute to go to instead of promising the start. |
+| P1-4 ✅ fixed 2026-12-03 | Business-rule 400s (invalid link, short reason, unknown bab, bad times) carry no `errors` map, so the app shows "تحقّق من البيانات: <English text>" instead of the Arabic field message. | BE `video/VideoService.java:30`, `submission/SubmissionService.java:65,73,84,87`, `clip/ClipService.java:85–106`; APP `common/messages.dart:13–16`, `suggest_screen.dart:102–108` | Add a `field` to `ApiException.badRequest(...)` so the handler emits `errors: {url: …}` etc. |
+| P1-5 ⚙️ switch added, decision pending | Any website URL is accepted as a "video" (suggestions and clips). | BE `video/VideoLinkParser.java:68–69` | Decide the supported host list (YouTube only for v1?); reject others with `errors.url`. **Done:** `app.videos.allowed-hosts` / env `SUBUL_VIDEO_HOSTS` (empty = any site, today's behaviour; `youtube.com` covers youtu.be). Refusals are 400 `errors.url`. **Decision needed:** which sites to allow at launch. |
+
+### P2 — UX / edge-case polish
+
+| ID | Issue | Where |
+|---|---|---|
+| P2-1 ✅ fixed 2026-12-03 | Dev login mints ADMIN tokens if the `dev` profile is ever enabled in production. Add a startup guard that fails when `dev-login-enabled` and a non-localhost DB are both set. | BE `auth/AuthController.java:76–86`, `application-dev.yml:7` **Fix:** `config/DevLoginGuard` refuses to start when dev login is on and the DB host is not localhost/127.0.0.1/::1. Tests: `DevLoginGuardTest`. |
+| P2-2 ✅ fixed 2026-12-03 | Swagger UI and OpenAPI JSON are public in production. Disable via `springdoc.*.enabled=false` in prod or restrict to ADMIN. | BE `config/SecurityConfig.java:60`, `application.yml:29–31` **Fix:** springdoc off unless `SUBUL_API_DOCS_ENABLED=true` (on in the `dev` profile; `render.yaml` sets false). Test: `SecurityIT.apiDocsAreOffUnlessEnabled`. |
+| P2-3 | Admin review queue is unpaged; fine now, slow with hundreds of pending items. | BE `submission/SubmissionController.java:89` |
+| P2-4 ✅ fixed 2026-12-03 | Bab form has no `maxLength` (server: slug 60, name 120, description 500); long input fails only on save. | APP `features/admin/admin_babs_screen.dart:70–96` **Fix:** bab and source dialogs cap fields at the server limits (counter shown only near the end), save in place, and show server field errors and a taken slug under the field instead of closing. |
+| P2-5 ⏸ deferred | No rate limit on `/api/v1/auth/*`. | BE `config/SecurityConfig.java:56–66` Sign-in needs a valid Google/Apple ID token, so brute force is not possible; the remaining risk is load. Recommend platform-level rate limiting (Render/Cloudflare) at launch rather than in-app. |
+| P2-6 ✅ fixed 2026-12-03 | No UI to delete a bab (endpoint exists; `RESTRICT` FK from submissions returns 409 with an English message). | BE `bab/AdminBabController.java:99` **Fix:** "حذف هذا الباب" on an empty bab (with confirmation). Server now refuses (409) to delete a bab that is the only bab of some clip (it would vanish from the app); clips also in other abwab are simply taken out, as before. A bab with suggestions is still 409. Tests: `BabServiceTest`, `AdminApiIT`, `admin_forms_test.dart`. |
+| P2-7 | No Sign in with Apple in the app although the backend supports it; required by App Store guideline 4.8 if iOS ships with Google sign-in. | BE `auth/AuthController.java:68`; APP `features/account/sign_in_view.dart` |
+| P2-8 ✅ fixed 2026-12-03 | YouTube `t=1:30` and `youtube.com/clip/…` links are not parsed (start ignored / link treated as `other`). | BE `video/VideoLinkParser.java:23,72–88` **Fix:** `t=1:30` / `1:02:03` (also %-encoded) parsed. `youtube.com/clip/…` stays an `other` link by design (clip ids are not video ids). Tests: `VideoLinkParserTest`. |
+| P2-9 | No periodic check for removed/private videos; dead clips stay listed. | BE `video/` (no job) |
+| P2-10 ✅ fixed 2026-12-03 | `other` URL keys don't unify `twitter.com`/`x.com`, strip `igsh`/`igshid`/TikTok share params, or sort query params → duplicate videos/review groups. | BE `video/VideoLinkParser.java:27,91–112` **Fix:** twitter.com/mobile → x.com, m.facebook/m.tiktok unified; igsh/igshid/mibextid, X `s`/`ref_src`, TikTok `_r`/`_t`/`is_from_webapp`… stripped; params sorted. Existing `other` rows keep their old key (no prod data yet). Tests: `VideoLinkParserTest`. |
+| P2-12 ✅ fixed 2026-12-03 | Home bab cards overflow at large text (×2.0): the card's `Column` overflows 25–59 px on 320, 360 and 412-wide phones, and on 320 the bab name isn't found on screen. Found by `test/layout_test.dart` (2026-12-03). | APP `features/abwab/abwab_screen.dart:121` (`_BabCard`, fixed-ratio grid tile). **Root cause:** `SliverGrid` with `mainAxisExtent: 128` and a one-line name. **Fix:** `_BabGrid` with content-sized cards (two per row only when each is ≥130 px × text scale wide, otherwise one), full bab name. |
+| P2-13 ✅ fixed 2026-12-03 | Suggest form: a `Row` overflows 560 px to the right on a 320-wide phone at text ×1.3 with the keyboard open. Found by `test/layout_test.dart`. | APP `features/suggest/suggest_screen.dart`. **Root cause:** the bab `DropdownButtonFormField` was not `isExpanded`, so it sized to the longest bab name; also the 1000-char counter squeezed the reason error to 65–124 px, and errors were capped at one line. **Fix:** `isExpanded` + one-line selected item, time fields stack when narrow, counter only near the limit, theme `errorMaxLines`/`helperMaxLines` 10. |
+| P2-11 ✅ fixed 2026-12-03 | Other admin-facing 400/409 messages are English (e.g. "clip runs past the end of the video"). Acceptable for the team; map common ones to Arabic in `messages.dart`. | APP `common/messages.dart` **Fix:** `conflictMessage` translates the known 409s (integrity, already reviewed, expired, bab has clips); call sites can give a context message (`errorMessage(e, conflict: …)`). |
+
+### Suggested task split for Tasks 2–6
+
+1. **Contract fixes:** P0-1, P0-2 (+ contract tests with null names).
+2. **Error contract:** P1-4, P2-11 (field-level `errors` for business rules).
+3. **Security hardening:** P1-1, P2-1, P2-2, P2-5.
+4. **Video links:** P1-2, P1-3, P1-5, P2-8, P2-10.
+5. **Admin UX & scale:** P2-3, P2-4, P2-6, P2-9; P2-7 when iOS is planned.
+6. **Layout:** P2-12, P2-13 ✅ (guarded by `test/layout_test.dart`).

@@ -1,0 +1,77 @@
+### Manual API walkthrough for IntelliJ's HTTP Client (click the green arrow beside each request).
+### Start the app with SPRING_PROFILES_ACTIVE=dev first, on a fresh database, and run the requests top to bottom.
+### VS Code REST Client: replace {{admin}} with {{adminLogin.response.body.$.accessToken}} and
+### {{user}} with {{userLogin.response.body.$.accessToken}}, and ignore the "> {% ... %}" lines.
+
+@base = http://localhost:8080/api/v1
+
+### 1. Get an admin token (dev profile only)
+# @name adminLogin
+POST {{base}}/auth/dev
+Content-Type: application/json
+
+{ "name": "Admin", "admin": true }
+
+> {% client.global.set("admin", response.body.accessToken); %}
+
+### 2. Get a normal user token
+# @name userLogin
+POST {{base}}/auth/dev
+Content-Type: application/json
+
+{ "name": "Ali", "admin": false }
+
+> {% client.global.set("user", response.body.accessToken); %}
+
+### 3. All abwab (admin view, includes unpublished)
+GET {{base}}/admin/babs
+Authorization: Bearer {{admin}}
+
+### 4. Publish "tawba" (id 1 in a fresh database)
+PUT {{base}}/admin/babs/1
+Authorization: Bearer {{admin}}
+Content-Type: application/json
+
+{ "slug": "tawba", "name": "التوبة", "description": "للي وقع في ذنب وعايز يرجع لربنا", "sortOrder": 1, "published": true }
+
+### 5. Add a clip to it (34:00 to 52:10)
+POST {{base}}/admin/clips
+Authorization: Bearer {{admin}}
+Content-Type: application/json
+
+{
+  "url": "https://youtu.be/dQw4w9WgXcQ",
+  "startSec": 2040,
+  "endSec": 3130,
+  "title": "الرجوع لربنا بعد الذنب",
+  "summary": "مثال للتجربة",
+  "babIds": [1]
+}
+
+### 6. Home screen (public)
+GET {{base}}/babs
+
+### 7. Bab screen (public)
+GET {{base}}/babs/tawba/clips?limit=20
+
+### 8. User suggests a clip
+POST {{base}}/submissions
+Authorization: Bearer {{user}}
+Content-Type: application/json
+
+{ "url": "https://www.youtube.com/watch?v=dQw4w9WgXcQ&t=90", "babId": 1, "reason": "بيشرح التوبة بطريقة قريبة للشباب" }
+
+### 9. Admin review queue
+GET {{base}}/admin/submissions
+Authorization: Bearer {{admin}}
+
+### 10. Accept suggestion 1 onto the existing clip 1
+POST {{base}}/admin/submissions/1/accept
+Authorization: Bearer {{admin}}
+Content-Type: application/json
+
+{ "existingClipId": 1, "note": "جزاك الله خيرا" }
+
+### 11. The user's suggestions
+GET {{base}}/me/submissions
+Authorization: Bearer {{user}}

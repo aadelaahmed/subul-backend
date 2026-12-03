@@ -1,0 +1,180 @@
+package app.subul;
+
+import static org.assertj.core.api.Assertions.assertThat;
+
+import java.util.List;
+import java.util.Map;
+
+import org.junit.jupiter.api.Test;
+
+/** The read-only endpoints the app calls without signing in. */
+@SuppressWarnings({"rawtypes", "unchecked"})
+class PublicApiIT extends IntegrationTest {
+
+    @Test
+    void homeShowsOnlyPublishedAbwabInOrderWithPublishedClipCounts() {
+        String admin = newAdmin();
+        String second = unique("second"), first = unique("first"), hidden = unique("hidden");
+        long secondId = newBab(admin, second, true, 2_000_002);
+        long firstId = newBab(admin, first, true, 2_000_001);
+        newBab(admin, hidden, false, 2_000_000);
+        newClip(admin, youtube(newVideoId()), 0, firstId);
+        long hiddenClip = newClip(admin, youtube(newVideoId()), 0, firstId);
+        put("/api/v1/admin/clips/" + hiddenClip, Map.of("startSec", 0, "title", "Hidden", "published", false,
+                "babIds", List.of(firstId)), admin);
+
+        List home = get("/api/v1/babs").list();
+        List<String> slugs = home.stream().map(b -> (String) ((Map) b).get("slug")).toList();
+
+        assertThat(slugs).doesNotContain(hidden);
+        assertThat(slugs.indexOf(first)).isLessThan(slugs.indexOf(second));
+        assertThat(find(home, "slug", first).get("clipCount")).isEqualTo(1);
+        assertThat(find(home, "slug", second).get("clipCount")).isEqualTo(0);
+        assertThat(find(home, "slug", first)).containsOnlyKeys("id", "slug", "name", "description", "clipCount");
+        assertThat(secondId).isPositive();
+    }
+
+    @Test
+    void babPageListsPublishedClipsInOrderWithReadyLinks() {
+        String admin = newAdmin();
+        long bab = newBab(admin, true);
+        String video = newVideoId();
+        long a = newClip(admin, "https://youtu.be/" + video + "?si=share", 2040, bab);
+        long b = newClip(admin, "https://soundcloud.com/show/episode-1/?utm_source=x", 0, bab);
+
+        Res page = get("/api/v1/babs/" + slugOf(bab) + "/clips");
+        assertThat(page.status()).isEqualTo(200);
+        assertThat(((Map) page.get("bab")).get("slug")).isEqualTo(slugOf(bab));
+        List items = (List) page.get("items");
+        assertThat(ids(items)).containsExactly(a, b);
+        assertThat(((Map) items.get(0)).get("openUrl")).isEqualTo("https://www.youtube.com/watch?v=" + video + "&t=2040s");
+        assertThat(((Map) items.get(1)).get("openUrl")).isEqualTo("https://soundcloud.com/show/episode-1");
+        assertThat(((Map) items.get(0)).get("endSec")).isNull();
+        assertThat(((Map) items.get(0)).get("source")).isNull();
+        assertThat(page.get("nextCursor")).isNull();
+    }
+
+    @Test
+    void babPagePaginatesWithACursor() {
+        String admin = newAdmin();
+        long bab = newBab(admin, true);
+        long c1 = newClip(admin, youtube(newVideoId()), 0, bab);
+        long c2 = newClip(admin, youtube(newVideoId()), 0, bab);
+        long c3 = newClip(admin, youtube(newVideoId()), 0, bab);
+        String base = "/api/v1/babs/" + slugOf(bab) + "/clips";
+
+        Res p1 = get(base + "?limit=2");
+        assertThat(ids((List) p1.get("items"))).containsExactly(c1, c2);
+        Res p2 = get(base + "?limit=2&cursor=" + p1.get("nextCursor"));
+        assertThat(ids((List) p2.get("items"))).containsExactly(c3);
+        assertThat(p2.get("nextCursor")).isNull();
+
+        // limit is clamped to 1..100
+        assertThat((List) get(base + "?limit=0").get("items")).hasSize(1);
+        assertThat((List) get(base + "?limit=1000").get("items")).hasSize(3);
+    }
+
+    @Test
+    void hiddenOrUnknownThingsAreNotFound() {
+        String admin = newAdmin();
+        long hiddenBab = newBab(admin, false);
+        long publicBab = newBab(admin, true);
+        long clip = newClip(admin, youtube(newVideoId()), 0, publicBab);
+        put("/api/v1/admin/clips/" + clip, Map.of("startSec", 0, "title", "T", "published", false,
+                "babIds", List.of(publicBab)), admin);
+
+        assertThat(get("/api/v1/babs/" + slugOf(hiddenBab)).status()).isEqualTo(404);
+        assertThat(get("/api/v1/babs/" + slugOf(hiddenBab) + "/clips").status()).isEqualTo(404);
+        assertThat(get("/api/v1/babs/no-such-bab").status()).isEqualTo(404);
+        assertThat(get("/api/v1/clips/" + clip).status()).isEqualTo(404);
+        assertThat(get("/api/v1/clips/999999999").status()).isEqualTo(404);
+        assertThat((List) get("/api/v1/babs/" + slugOf(publicBab) + "/clips").get("items")).isEmpty();
+        // ...but the admin still sees the unpublished clip
+        assertThat(get("/api/v1/admin/clips/" + clip, admin).get("published")).isEqualTo(false);
+    }
+
+    @Test
+    void badParametersAreBadRequests() {
+        String admin = newAdmin();
+        long bab = newBab(admin, true);
+        // Valid base64 ("not-a-cursor") that isn't one of our cursors.
+        assertThat(get("/api/v1/babs/" + slugOf(bab) + "/clips?cursor=bm90LWEtY3Vyc29y").status()).isEqualTo(400);
+        assertThat(get("/api/v1/babs/" + slugOf(bab) + "/clips?cursor=!!").status()).isEqualTo(400);
+        assertThat(get("/api/v1/clips/abc").status()).isEqualTo(400);
+        assertThat(get("/api/v1/babs/" + slugOf(bab) + "/clips?limit=ten").status()).isEqualTo(400);
+    }
+
+    @Test
+    void errorsAreProblemJson() {
+        Res r = get("/api/v1/babs/no-such-bab");
+        assertThat(r.map()).containsEntry("status", 404).containsKey("detail");
+    }
+
+    @Test
+    void oneClipAndItsSource() {
+        String admin = newAdmin();
+        long bab = newBab(admin, true);
+        long source = newSource(admin);
+        String video = newVideoId();
+        post("/api/v1/admin/videos/resolve", Map.of("url", youtube(video), "sourceId", source), admin);
+        long clip = newClip(admin, youtube(video), 30, bab);
+
+        Res one = get("/api/v1/clips/" + clip);
+        assertThat(one.status()).isEqualTo(200);
+        assertThat(((Map) one.get("source")).get("id")).isEqualTo((int) source);
+        assertThat(((Map) one.get("video")).get("platform")).isEqualTo("youtube");
+    }
+
+    @Test
+    void sourcesListAndSourcePageNewestFirst() {
+        String admin = newAdmin();
+        long bab = newBab(admin, true);
+        long source = newSource(admin);
+        String v1 = newVideoId(), v2 = newVideoId();
+        post("/api/v1/admin/videos/resolve", Map.of("url", youtube(v1), "sourceId", source), admin);
+        post("/api/v1/admin/videos/resolve", Map.of("url", youtube(v2), "sourceId", source), admin);
+        long older = newClip(admin, youtube(v1), 0, bab);
+        long newer = newClip(admin, youtube(v2), 0, bab);
+        long newest = newClip(admin, youtube(v2), 60, bab);
+
+        assertThat(ids(get("/api/v1/sources").list())).contains(source);
+
+        Res p1 = get("/api/v1/sources/" + source + "/clips?limit=2");
+        assertThat(ids((List) p1.get("items"))).containsExactly(newest, newer);
+        Res p2 = get("/api/v1/sources/" + source + "/clips?limit=2&cursor=" + p1.get("nextCursor"));
+        assertThat(ids((List) p2.get("items"))).containsExactly(older);
+        assertThat(p2.get("nextCursor")).isNull();
+
+        assertThat(get("/api/v1/sources/999999999/clips").status()).isEqualTo(404);
+    }
+
+    @Test
+    void clipsHaveAThumbnailAndSayWhetherTheyOpenAtTheirStart() {
+        String admin = newAdmin();
+        long bab = newBab(admin, true);
+        String video = newVideoId();
+        long n = System.nanoTime();
+        long yt = newClip(admin, youtube(video), 90, bab);
+        long vimeo = newClip(admin, "https://vimeo.com/" + n, 30, bab);
+        long tiktok = newClip(admin, "https://www.tiktok.com/@u/video/" + n + "?_r=1&is_from_webapp=1", 30, bab);
+
+        List items = (List) get("/api/v1/babs/" + slugOf(bab) + "/clips").get("items");
+        Map ytClip = find(items, "id", (int) yt), vimeoClip = find(items, "id", (int) vimeo);
+        Map tiktokClip = find(items, "id", (int) tiktok);
+
+        // No YouTube API key in tests: the standard YouTube thumbnail is used (audit P1-2).
+        assertThat(((Map) ytClip.get("video")).get("thumbnailUrl"))
+                .isEqualTo("https://i.ytimg.com/vi/" + video + "/hqdefault.jpg");
+        assertThat(ytClip.get("opensAtStart")).isEqualTo(true);
+        // Vimeo links can carry the start; TikTok links cannot, and the app is told so (audit P1-3).
+        assertThat(vimeoClip.get("openUrl")).isEqualTo("https://vimeo.com/" + n + "#t=30s");
+        assertThat(vimeoClip.get("opensAtStart")).isEqualTo(true);
+        assertThat(((Map) vimeoClip.get("video")).get("thumbnailUrl")).isNull();
+        assertThat(tiktokClip.get("openUrl")).isEqualTo("https://tiktok.com/@u/video/" + n);
+        assertThat(tiktokClip.get("opensAtStart")).isEqualTo(false);
+
+        Res resolved = post("/api/v1/admin/videos/resolve", Map.of("url", youtube(video)), admin);
+        assertThat(((Map) resolved.get("video")).get("thumbnailUrl"))
+                .isEqualTo("https://i.ytimg.com/vi/" + video + "/hqdefault.jpg");
+    }
+}
