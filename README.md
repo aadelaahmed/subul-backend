@@ -51,6 +51,7 @@ is already running on 8080.
 | `admin` | Dashboard cycle: hidden bab, add items (time from the link or typed), reorder, publish, edit, hide, delete, and what users see after each |
 | `suggest` | Suggest form checks (reason, link, hidden bab, times), start time from the link, "my suggestions", users see only their own |
 | `review` | Two link forms of one video grouped, accept as new, attach to the same or an existing clip, reject with a note, what each user sees |
+| `links` | A clip from each accepted site (YouTube, YouTube Music, SoundCloud, Facebook, Instagram, TikTok, Spotify) and the link users get with `opensAtStart`; Vimeo and unknown sites refused for admins and users; two share links of one reel grouped; a source's clips, and its clip kept when the source is deleted |
 | `security` | 401 without or with a broken token, 403 for users on admin calls, stale tokens ignored on public reads, CORS origins |
 | `seed` | Demo abwab and clips marked [تجريبي], one hidden bab, waiting suggestions. Not part of `all` |
 

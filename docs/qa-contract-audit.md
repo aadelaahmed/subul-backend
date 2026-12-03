@@ -2,6 +2,7 @@
 
 Audit date: 2026-12-03. Scope: `subul-backend` (Spring Boot 4.1.1) and `subul-app` (Flutter 3.50), read-only review, no code changed.
 Baseline at audit time: backend tests green, `flutter analyze` clean, 59 Flutter tests, live scenario kit 129/129.
+**Status (Task 6, 2026-12-03):** after P1-5 and Task 5: backend 262/262, Flutter analyze clean + 517/517, live scenarios 129/129. New live scenario `links` (every accepted site end to end, `opensAtStart`, refused sites for admins and users, share links grouped, sources): RESULT_LINKS. Manual device checklist: `docs/manual-smoke-test.md`. New gap: P2-23.
 **Status (Task 5, 2026-12-03):** layout verified on every user and admin screen and dialog (`test/layout_screens_test.dart`: 5 sizes × text ×1.0/1.3/2.0, plus keyboard up on 320, 360 and landscape wherever there is typing). Found and fixed P2-14 to P2-21. Flutter analyze clean, 517/517 tests (372 new layout cases).
 **Status (admin batch, 2026-12-03):** P2-4, P2-6, P2-11 fixed; import screen failure paths tested. Backend 230/230, Flutter analyze clean + 145/145, live scenarios 129/129.
 **Status (Task 4, 2026-12-03):** app follow-ups done (P1-3 clip button, 401 on account deletion = signed out cleanly); every list screen tested in loading/empty/error+retry/populated. Found and fixed: "Retry" on the home screen and on the suggest form's bab list threw `setState() callback argument returned a Future` (debug builds). Flutter analyze clean, 131/131 tests.
@@ -153,6 +154,7 @@ No path, method, field-name, enum-value or date-format mismatches were found bey
 | P2-20 ✅ fixed 2026-12-03 (Task 5) | My suggestions: the status pill next to the bab name overflowed 36–76 px at ×2.0. Sources: the top bar's "مصدر جديد" overflowed 22 px. | APP `my_suggestions_screen.dart` (status wraps under the name), `sources_screen.dart` (icon button when narrow). |
 | P2-21 ✅ fixed 2026-12-03 (Task 5) | Import preview: the summary and publish switch were fixed above the rows. | APP `features/admin/import/import_screen.dart`: they scroll with the rows; only the buttons stay at the bottom. |
 | P2-22 (later) | Allowed sites are a server setting (`SUBUL_VIDEO_HOSTS`): adding a site means editing the env var on Render and restarting, and users cannot suggest a link from a site not yet on the list. | Proposed: `allowed_sites` table + admin screen to add/remove sites; optionally let suggestions from unknown sites reach the review queue marked "new site", with an "allow this site" action. |
+| P2-23 (later) | Clips from sites other than YouTube get no title, length or thumbnail: the card shows a placeholder, the admin types every time, and an end past the video's end is not caught. | BE `video/VideoService.java` (metadata only from `YouTubeClient`). Proposed: oEmbed lookups (SoundCloud, Spotify, TikTok have public oEmbed; Facebook/Instagram need an app token). |
 
 ### Suggested task split for Tasks 2–6
 
@@ -162,3 +164,12 @@ No path, method, field-name, enum-value or date-format mismatches were found bey
 4. **Video links:** P1-2, P1-3, P1-5, P2-8, P2-10.
 5. **Admin UX & scale:** P2-3, P2-4, P2-6, P2-9; P2-7 when iOS is planned.
 6. **Layout:** P2-12, P2-13 ✅ (guarded by `test/layout_test.dart`); P2-14 to P2-21 ✅ (Task 5, guarded by `test/layout_screens_test.dart`).
+
+### Remaining work, in priority order (set after Task 6)
+
+1. **Launch prep (blocker):** Render production settings, Google client ids, Play internal testing build, then the whole of `docs/manual-smoke-test.md` on real phones. Includes P2-5 as platform rate limiting (Render/Cloudflare), not app code.
+2. **P2-7 Sign in with Apple:** required before an iOS release (needs a Mac and an Apple developer account).
+3. **P2-9 dead-link check:** removed or private videos stay listed; matters as the library grows.
+4. **P2-3 review queue paging:** when waiting suggestions reach the hundreds.
+5. **P2-22 admin-managed allowed sites:** today a server setting; also lets users suggest from new sites for review.
+6. **P2-23 titles/thumbnails for non-YouTube clips.**
