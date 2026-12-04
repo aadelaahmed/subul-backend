@@ -78,6 +78,13 @@ public class SubmissionRepository {
                 .query(Integer.class).single();
     }
 
+    /** Pending suggestions that can still be reviewed (not past their deadline). */
+    public int countPending(OffsetDateTime now) {
+        return jdbc.sql("SELECT COUNT(*) FROM submissions WHERE status = 'pending' AND expires_at > :now")
+                .param("now", now)
+                .query(Integer.class).single();
+    }
+
     /** The user's own suggestions, newest first. Fetches limit + 1 rows. */
     public List<SubmissionRow> pageForUser(long userId, long beforeId, int limit) {
         return jdbc.sql(SELECT + """

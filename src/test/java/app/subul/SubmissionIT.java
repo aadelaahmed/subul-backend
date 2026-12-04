@@ -121,6 +121,22 @@ class SubmissionIT extends IntegrationTest {
     }
 
     @Test
+    void pendingCountGoesUpWithEachSuggestionAndDownWhenReviewed() {
+        String admin = newAdmin();
+        long bab = newBab(admin, true);
+        int before = ((Number) get("/api/v1/admin/submissions/count", admin).get("pending")).intValue();
+
+        long first = submit(newUser(), youtube(newVideoId()), bab);
+        submit(newUser(), youtube(newVideoId()), bab);
+        assertThat(((Number) get("/api/v1/admin/submissions/count", admin).get("pending")).intValue())
+                .isEqualTo(before + 2);
+
+        assertThat(post("/api/v1/admin/submissions/" + first + "/reject", Map.of(), admin).status()).isEqualTo(200);
+        assertThat(((Number) get("/api/v1/admin/submissions/count", admin).get("pending")).intValue())
+                .isEqualTo(before + 1);
+    }
+
+    @Test
     void queueStatusFilter() {
         String admin = newAdmin();
         assertThat(get("/api/v1/admin/submissions?status=accepted", admin).status()).isEqualTo(200);

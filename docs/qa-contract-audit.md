@@ -2,6 +2,8 @@
 
 Audit date: 2026-12-03. Scope: `subul-backend` (Spring Boot 4.1.1) and `subul-app` (Flutter 3.50), read-only review, no code changed.
 Baseline at audit time: backend tests green, `flutter analyze` clean, 59 Flutter tests, live scenario kit 129/129.
+**QA verification (reminders + admin badge, 2026-12-04):** endpoints, badge rule, `tazkiya` handling and `manual-smoke-test.md` §7 checked against the code. One wrong claim in §7 fixed (the app cannot see notifications switched off later in the phone's settings: P2-25); `SecurityIT` now also checks 401 without a token on the count endpoint and that `/api/v1/reminders` answers 200 with no token and with a garbage one (every mapped endpoint cross-checked against `SecurityIT`/`PublicApiIT`). Re-run: see the next status line. Launch blockers: section 6.
+**Feature (reminders, 2026-12-04):** phone reminders added: a daily clip from باب تزكية النفس and a "suggest a clip" invitation (Tuesday, Friday), scheduled on the phone (no push server, no Firebase); wording/days/time from `GET /api/v1/reminders` (`app.reminders.*`). Admins see a waiting-suggestions badge (`GET /api/v1/admin/submissions/count`) instead of a push. Verified on the laptop: backend 270/270, Flutter analyze clean + 569/569 (22 reminder tests, 30 new layout cases), live scenarios 175/175 (browse reads the reminder settings; review checks the badge count up by 4 and down by 4). Device checks: `docs/manual-smoke-test.md` §7. New gap: P2-24.
 **Status (Task 7, 2026-12-03):** launch baseline re-run on the laptop: backend 262/262, Flutter analyze clean + 517/517, live scenarios 168/168. Production config reviewed: safe defaults hold (no dev sign-in or API docs unless asked, JWT secret required, CORS closed, https-only release build). Launch blockers are settings, not code: Google client ids (empty `GOOGLE_SERVER_CLIENT_ID` in `release.json`, `SUBUL_GOOGLE_CLIENT_IDS`), Render variables, Play app-signing SHA-1, and the Play closed test (12 testers, 14 days). Checklist: `docs/manual-smoke-test.md` Part A.
 **Status (Task 6, 2026-12-03):** after P1-5 and Task 5: backend 262/262, Flutter analyze clean + 517/517, live scenarios 129/129. New live scenario `links` (every accepted site end to end, `opensAtStart`, refused sites for admins and users, share links grouped, sources): 39/39 steps pass (scenarios 168/168 in all). Manual device checklist: `docs/manual-smoke-test.md`. New gap: P2-23.
 **Status (Task 5, 2026-12-03):** layout verified on every user and admin screen and dialog (`test/layout_screens_test.dart`: 5 sizes × text ×1.0/1.3/2.0, plus keyboard up on 320, 360 and landscape wherever there is typing). Found and fixed P2-14 to P2-21. Flutter analyze clean, 517/517 tests (372 new layout cases).
@@ -30,7 +32,8 @@ Role: **public** = no token, **USER** = any signed-in user, **ADMIN** = `role=ad
 | U5 | My suggestions — `APP features/suggestions/my_suggestions_screen.dart` | USER | L E ∅ P, paged | `GET /api/v1/me/submissions?cursor&limit` (:65) |
 | U6 | Account — `APP features/account/account_screen.dart` | USER (shows U7 when signed out) | P; delete confirm | `DELETE /api/v1/me` (:39); `GET /api/v1/me` at start-up (`APP main.dart:27`) |
 | U7 | Sign-in — `APP features/account/sign_in_view.dart` | public | busy / error snackbar | `POST /api/v1/auth/google` (:44), `POST /api/v1/auth/dev` (:58, debug builds only) |
-| — | Home shell — `APP app/home_shell.dart` | public | — | none (tabs) |
+| U8 | Reminders — `APP notifications/reminders_screen.dart`; opt-in card `ReminderPromptCard` and bell on U1's header; row in U6 | public | opt-in card (shown once, after stored choices load); switches + time picker; "blocked" banner after a refused permission; "only in the phone app" on web/desktop | `GET /api/v1/reminders` (`notifications/reminders.dart` `refresh`, at start; last answer cached) |
+| — | Home shell — `APP app/home_shell.dart` | public | — | none (tabs). Opens tapped reminders: daily → `GET /api/v1/babs/{slug}/clips?limit=100` then U3 at the next index (404 → snackbar); suggest → U4. Admin badge on the حسابي tab: `GET /api/v1/admin/submissions/count` (`features/admin/pending_reviews.dart`) |
 | — | Privacy / delete-account web pages | public | static HTML | `GET /privacy`, `GET /delete-account` (`BE site/PublicPagesController.java:36,41`) |
 
 ### Admin screens (entry only from Account when `session.isAdmin`, `account_screen.dart:64`)
@@ -41,7 +44,7 @@ Role: **public** = no token, **USER** = any signed-in user, **ADMIN** = `role=ad
 | A2 | Bab form dialog — `APP features/admin/admin_babs_screen.dart` | client validation | (caller does the POST/PUT) |
 | A3 | Admin bab (clips + reorder) — `APP features/admin/admin_bab_screen.dart` | L E ∅ P | `GET /api/v1/admin/babs/{id}/clips` (:60), `PUT /api/v1/admin/babs/{id}` (:70), `PUT /api/v1/admin/babs/{id}/clips/order` (:95) |
 | A4 | Clip editor — `APP features/admin/clip_editor_screen.dart` | L E P, busy on resolve/save | `GET /api/v1/admin/babs` (:65), `GET /api/v1/sources` (:66), `GET /api/v1/admin/clips/{id}` (:68), `POST /api/v1/admin/videos/resolve` (:97), `POST /api/v1/admin/clips` (:124), `PUT /api/v1/admin/clips/{id}` (:135), `DELETE /api/v1/admin/clips/{id}` (:172) |
-| A5 | Review queue (+ accept/reject dialogs) — `APP features/admin/review_screen.dart` | L E ∅ P (:94–97), status filter | `GET /api/v1/admin/submissions?status` (:29, :35), `POST …/{id}/accept` (:45), `POST …/{id}/reject` (:53) |
+| A5 | Review queue (+ accept/reject dialogs) — `APP features/admin/review_screen.dart` | L E ∅ P (:94–97), status filter | `GET /api/v1/admin/submissions?status` (:29, :35), `POST …/{id}/accept` (:45), `POST …/{id}/reject` (:53). Its entry in U6 shows the waiting count (`_ReviewTile`), refreshed on return |
 | A6 | Sources (+ form dialog) — `APP features/admin/sources_screen.dart` | L E ∅ P | `GET /api/v1/sources` (:25), `POST/PUT/DELETE /api/v1/admin/sources[/{id}]` (:42, :45, :75) |
 | A7 | Import clips — `APP features/admin/import/import_screen.dart` (parser `clip_import.dart`) | parse preview, per-row result | `GET /api/v1/admin/babs` (:53), `GET /api/v1/sources` (:84), `POST /api/v1/admin/sources` (:91), `POST /api/v1/admin/clips` per row (:111) |
 | D1 | Backend check (scenario runner) — `APP dev/backend_check_screen.dart` | dev only (`AppConfig.devLogin`, `account_screen.dart:86`) | runs the scenario kit against any base URL |
@@ -69,6 +72,8 @@ Common contract (verified): JSON over `/api/v1`; errors are RFC 9457 `applicatio
 | `GET/POST/PUT/DELETE /admin/clips[/{id}]` `{url|videoId, sourceId?, startSec?, endSec?, title, summary?, published?, babIds[]}` | `AdminApi.createClip/updateClip` | ✅. Title `maxLength 200`, summary `1000` in app match server |
 | `POST /admin/videos/resolve` `{url, sourceId?}` → `ResolvedVideo{…, startSecInLink?}` | `ResolvedVideo.fromJson` (`:306–324`) | ✅ |
 | `GET /sources`, `POST/PUT/DELETE /admin/sources` | `Source.fromJson` (`:136–139`) | ✅. Delete is 204; videos keep `source_id = NULL` (FK `ON DELETE SET NULL`) ✅ |
+| `GET /reminders` → `{daily, suggest}`, each `{enabled, title, body, time "HH:mm", days [1..7], babSlug?}` (`BE reminder/ReminderProperties.java`; invalid config stops the server at start) | `ReminderConfig.fromJson` (`APP notifications/reminder_config.dart`): days outside 1–7 dropped, bad time → 20:00, empty text or no days → off | ✅ (added 2026-12-04). ISO day numbers on both sides (Dart `DateTime.weekday`) |
+| `GET /admin/submissions/count` → `{pending}` | `AdminApi.pendingCount` (`?? 0`) | ✅ same rule as the queue: pending **and** not past `expires_at` (`SubmissionRepository.countPending`), so the badge never counts what the queue hides |
 
 No path, method, field-name, enum-value or date-format mismatches were found beyond the nullability items above.
 
@@ -86,6 +91,7 @@ No path, method, field-name, enum-value or date-format mismatches were found bey
 | API docs exposure | `/v3/api-docs/**`, `/swagger-ui/**` `permitAll` in all profiles (`SecurityConfig.java:60`, `application.yml:29`) | — | ⚠️ full admin API map public in production — **P2-2** |
 | Client-side admin screens | Admin screens have no own guard; a 403 shows "هذه الصفحة للمشرفين فقط." (`APP common/messages.dart:9`) | — | ✅ acceptable: server is the authority |
 | Abuse limits | Only suggestions are rate-limited (per user/day, 429) | — | ⚠️ no limit on `/auth/*` — **P2-5** |
+| Reminder settings and badge (2026-12-04) | `GET /api/v1/reminders` is in `permitAll` and `isPublic` (a stale token is ignored: `PublicApiIT.remindersArePublic…`, `JwtTokensTest`); `GET /api/v1/admin/submissions/count` sits under `/api/v1/admin/**` (`SecurityIT`: 401 without a token, 403 for users) | `PendingReviews.refresh` never calls the count unless `session.isAdmin` (`reminders_test.dart` "users never ask for the count") | ✅ No push, no device tokens: nothing new is stored about users |
 
 ---
 
@@ -155,6 +161,8 @@ No path, method, field-name, enum-value or date-format mismatches were found bey
 | P2-20 ✅ fixed 2026-12-03 (Task 5) | My suggestions: the status pill next to the bab name overflowed 36–76 px at ×2.0. Sources: the top bar's "مصدر جديد" overflowed 22 px. | APP `my_suggestions_screen.dart` (status wraps under the name), `sources_screen.dart` (icon button when narrow). |
 | P2-21 ✅ fixed 2026-12-03 (Task 5) | Import preview: the summary and publish switch were fixed above the rows. | APP `features/admin/import/import_screen.dart`: they scroll with the rows; only the buttons stay at the bottom. |
 | P2-22 (later) | Allowed sites are a server setting (`SUBUL_VIDEO_HOSTS`): adding a site means editing the env var on Render and restarting, and users cannot suggest a link from a site not yet on the list. | Proposed: `allowed_sites` table + admin screen to add/remove sites; optionally let suggestions from unknown sites reach the review queue marked "new site", with an "allow this site" action. |
+| P2-25 (later) | Reminders, small gaps found in QA: (a) notifications switched off later in the phone's settings are not detected, so the reminders screen still shows them on (the "blocked" banner only follows a refused permission dialog); (b) the daily rotation covers the first 100 clips of the bab (one page); (c) the reminder settings are fetched at app start only, not on resume; (d) iOS: the app delegate setup for notifications is not done (no iOS build yet, see P2-7). | (a) `areNotificationsEnabled()` on start and when the reminders screen opens; (b) page through or store the clip id instead of an index; (c) refresh on resume at most once a day; (d) with the first iOS build. |
+| P2-24 (later) | Reminder wording and times are a server setting (env vars / `application.yml`): changing them means a Render variable edit and restart, not an admin screen. The daily reminder's text is the same every day (it does not name the clip). | Proposed: an admin "التذكيرات" screen backed by a small settings table; optionally schedule a week ahead with each day's clip title. Admin push for new suggestions was dropped on purpose (Firebase setup and device tokens for one admin); revisit if the review queue starts going stale. |
 | P2-23 (later) | Clips from sites other than YouTube get no title, length or thumbnail: the card shows a placeholder, the admin types every time, and an end past the video's end is not caught. | BE `video/VideoService.java` (metadata only from `YouTubeClient`). Proposed: oEmbed lookups (SoundCloud, Spotify, TikTok have public oEmbed; Facebook/Instagram need an app token). |
 
 ### Suggested task split for Tasks 2–6
@@ -174,3 +182,25 @@ No path, method, field-name, enum-value or date-format mismatches were found bey
 4. **P2-3 review queue paging:** when waiting suggestions reach the hundreds.
 5. **P2-22 admin-managed allowed sites:** today a server setting; also lets users suggest from new sites for review.
 6. **P2-23 titles/thumbnails for non-YouTube clips.**
+7. **P2-24 admin-editable reminders**, **P2-25 reminder gaps** (permission switched off in settings, >100 clips, refresh on resume, iOS setup).
+
+---
+
+## 6. Launch readiness (checked 2026-12-04)
+
+No code blocks the release build: backend, app and scenarios are green, and the Android build compiles with the reminder plugin (compileSdk 37 now installed on the laptop). What is left is configuration and content, in this order:
+
+| # | Item | State today | Where |
+|---|---|---|---|
+| 1 | **Google Web client id** in `release.json` → `GOOGLE_SERVER_CLIENT_ID` and in Render `SUBUL_GOOGLE_CLIENT_IDS` | `release.json` has it **empty** (checked): a release build would say Google sign-in is not ready | `manual-smoke-test.md` A1, A5 |
+| 2 | **Android OAuth client**: package `app.subul.subul` + upload-key SHA-1 (`upload-key-fingerprints.txt`) and debug SHA-1; after the first upload, Play's app-signing SHA-1 | not created | A1 |
+| 3 | **Render service and variables**: the service itself, then DB (Neon), `SUBUL_ADMIN_EMAILS`, `SUBUL_CONTACT_EMAIL`, `YOUTUBE_API_KEY`, Google ids; reminder variables optional | **Blocker (checked 2026-12-04 18:1x):** `https://subul-api.onrender.com/actuator/health` and `/api/v1/babs` answer `404 Not Found` with header `x-render-routing: no-server`, meaning Render has no running service at that address (Blueprint not created yet, service suspended, or a different service name). `release.json` and the privacy link point there. Variables cannot be checked until it is up | A2, doc 09 |
+| 4 | **Push the reminders commit** (`git-save.bat`) so Render serves `/api/v1/reminders` and the count; until then the app uses its built-in reminder wording and shows no badge | pending | — |
+| 5 | **P2-5 decision**: custom domain behind Cloudflare (one free rate-limit rule on `/api/v1/auth/*`) or a small in-server limit. If it is the domain, decide **before the first closed-test build**: the base URL is built into the app | open | A3 |
+| 6 | **Version**: `pubspec.yaml` is `0.1.0+1`; raise it, then `build-release.bat`. The old `dist\subul-0.1.0-build1.aab` predates Tasks 3–7 and the reminders: never upload it | pending | A5 |
+| 7 | **Play Console**: confirm the app id (permanent at first upload), closed test with 12 testers for 14 days, listing, Data safety (reminders add nothing: no push, no device ids), contact email | not started | A4 |
+| 8 | **Content**: publish the abwab, and a bab with the address `tazkiya` (تزكية النفس) with clips, the daily reminder's target | not in the seed | `manual-smoke-test.md` §7 |
+| 9 | **Device run** of Part B, including §7 on the **release** build (R8 shrinking is on there; reminders must still fire and open the right screen) | after 1–8 | Part B |
+
+Later, not launch blockers: P2-7 (Apple sign-in, iOS), P2-9, P2-3, P2-22, P2-23, P2-24, P2-25.
+

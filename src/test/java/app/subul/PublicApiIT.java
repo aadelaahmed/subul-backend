@@ -12,6 +12,23 @@ import org.junit.jupiter.api.Test;
 class PublicApiIT extends IntegrationTest {
 
     @Test
+    void remindersArePublicAndCarryTheConfiguredWording() {
+        // A stale token must not matter here either: the app reads this on every start.
+        Res res = get("/api/v1/reminders", "not-a-valid-token");
+        assertThat(res.status()).isEqualTo(200);
+        Map daily = (Map) res.get("daily");
+        assertThat(daily.get("enabled")).isEqualTo(true);
+        assertThat(daily.get("babSlug")).isEqualTo("tazkiya");
+        assertThat(daily.get("time")).isEqualTo("20:00");
+        assertThat((List) daily.get("days")).containsExactly(1, 2, 3, 4, 5, 6, 7);
+        assertThat((String) daily.get("title")).isNotBlank();
+        assertThat((String) daily.get("body")).contains("تزكية النفس");
+        Map suggest = (Map) res.get("suggest");
+        assertThat((List) suggest.get("days")).containsExactly(2, 5);
+        assertThat(suggest.get("time")).isEqualTo("21:00");
+    }
+
+    @Test
     void homeShowsOnlyPublishedAbwabInOrderWithPublishedClipCounts() {
         String admin = newAdmin();
         String second = unique("second"), first = unique("first"), hidden = unique("hidden");

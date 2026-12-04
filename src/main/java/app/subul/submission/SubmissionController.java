@@ -93,6 +93,16 @@ class SubmissionController {
         return service.reviewQueue(status);
     }
 
+    record PendingCount(int pending) {
+    }
+
+    @GetMapping("/api/v1/admin/submissions/count")
+    @Tag(name = "Admin: suggestions")
+    @Operation(summary = "How many suggestions wait for review (pending and not expired)")
+    PendingCount pendingCount() {
+        return new PendingCount(service.pendingCount());
+    }
+
     @PostMapping("/api/v1/admin/submissions/{id}/accept")
     @Tag(name = "Admin: suggestions")
     @Operation(summary = "Accept: create a clip from the suggestion, or attach it to existingClipId")

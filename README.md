@@ -84,6 +84,8 @@ and doc 09 (Render + Neon); set Render's auto-deploy to wait for CI.
 | `YOUTUBE_API_KEY` | YouTube Data API v3 key | Optional; without it, titles and durations are not fetched |
 | `SUBUL_VIDEO_HOSTS` | Sites whose links are accepted (`youtube.com` covers youtu.be, `facebook.com` covers fb.watch, `spotify.com` covers spotify.link, subdomains included) | Optional; default `youtube.com,facebook.com,instagram.com,tiktok.com,soundcloud.com,spotify.com`; `*` accepts any http(s) link |
 | `SUBUL_API_DOCS_ENABLED` | `true` serves Swagger UI and `/v3/api-docs` | Optional; off by default (on in the `dev` profile) |
+| `SUBUL_DAILY_REMINDER_TITLE`, `_BODY`, `_TIME`, `_DAYS`, `_BAB`, `_ENABLED` | The daily reminder the app schedules on the phone: wording, `HH:mm`, days (1 = Monday ... 7 = Sunday), the bab its tap opens | Optional; defaults in `application.yml` (every day 20:00, bab `tazkiya`) |
+| `SUBUL_SUGGEST_REMINDER_TITLE`, `_BODY`, `_TIME`, `_DAYS`, `_ENABLED` | The "suggest a clip" reminder | Optional; default Tuesday and Friday 21:00 |
 
 `.env.example` lists them all. Spring doesn't read `.env` by itself: export the variables, or set them in your IDE run configuration or container platform.
 
@@ -93,10 +95,10 @@ Other settings live in `src/main/resources/application.yml` (`app.submissions.re
 
 | Who | Endpoints |
 | --- | --- |
-| Anyone | `GET /api/v1/babs`, `/babs/{slug}`, `/babs/{slug}/clips`, `/clips/{id}`, `/sources`, `/sources/{id}/clips` |
+| Anyone | `GET /api/v1/babs`, `/babs/{slug}`, `/babs/{slug}/clips`, `/clips/{id}`, `/sources`, `/sources/{id}/clips`, `/reminders` |
 | Sign-in | `POST /api/v1/auth/google`, `/auth/apple` (and `/auth/dev` in dev) |
 | Signed-in user | `GET /api/v1/me`, `POST /api/v1/submissions`, `GET /api/v1/me/submissions` |
-| Admin | `/api/v1/admin/babs`, `/admin/sources`, `/admin/clips`, `/admin/videos/resolve`, `/admin/submissions` (+ `/{id}/accept`, `/{id}/reject`), `PUT /admin/babs/{id}/clips/order` |
+| Admin | `/api/v1/admin/babs`, `/admin/sources`, `/admin/clips`, `/admin/videos/resolve`, `/admin/submissions` (+ `/count`, `/{id}/accept`, `/{id}/reject`), `PUT /admin/babs/{id}/clips/order` |
 
 Lists use cursor pagination: pass `nextCursor` back as `?cursor=`. Errors are RFC 9457 `application/problem+json`.
 
@@ -108,7 +110,8 @@ app.subul
 ├── clip         clips: the core unit; shared create/update logic
 ├── source       shows and channels
 ├── video        link parsing, YouTube metadata, the videos table
-├── submission   user suggestions, review queue, hourly expiry job
+├── submission   user suggestions, review queue (and its waiting count), hourly expiry job
+├── reminder     the wording/days/time of the phone reminders (GET /api/v1/reminders)
 ├── auth         Google/Apple ID token checks, our JWTs, /me
 ├── common       errors, cursor pagination, JDBC helpers
 └── config       security, properties, OpenAPI, clock

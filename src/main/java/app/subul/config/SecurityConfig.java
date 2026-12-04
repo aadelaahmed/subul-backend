@@ -40,7 +40,7 @@ import app.subul.auth.UserRoles;
 /**
  * Stateless API security.
  * <ul>
- *   <li>Reading abwab, clips and sources is public.</li>
+ *   <li>Reading abwab, clips, sources and the reminder settings is public.</li>
  *   <li>Signing in is public; everything else needs our JWT.</li>
  *   <li>{@code /api/v1/admin/**} needs the ADMIN role, read from the database on each request
  *       ({@link UserRoles}), so a demoted or deleted admin loses access at once.</li>
@@ -57,7 +57,8 @@ class SecurityConfig {
                 .cors(Customizer.withDefaults())         // uses the corsConfigurationSource bean below
                 .sessionManagement(s -> s.sessionCreationPolicy(SessionCreationPolicy.STATELESS))
                 .authorizeHttpRequests(auth -> auth
-                        .requestMatchers(HttpMethod.GET, "/api/v1/babs/**", "/api/v1/clips/**", "/api/v1/sources/**").permitAll()
+                        .requestMatchers(HttpMethod.GET, "/api/v1/babs/**", "/api/v1/clips/**", "/api/v1/sources/**",
+                                "/api/v1/reminders").permitAll()
                         .requestMatchers(HttpMethod.POST, "/api/v1/auth/**").permitAll()
                         .requestMatchers("/v3/api-docs/**", "/swagger-ui/**", "/swagger-ui.html").permitAll()
                         .requestMatchers("/actuator/health/**", "/actuator/info").permitAll()
@@ -99,7 +100,7 @@ class SecurityConfig {
     static boolean isPublic(String method, String path) {
         if ("GET".equals(method)) {
             return path.startsWith("/api/v1/babs") || path.startsWith("/api/v1/clips")
-                    || path.startsWith("/api/v1/sources");
+                    || path.startsWith("/api/v1/sources") || path.equals("/api/v1/reminders");
         }
         return "POST".equals(method) && path.startsWith("/api/v1/auth/");
     }

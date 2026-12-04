@@ -101,6 +101,11 @@ public class SubmissionService {
 
     // ---------- Admin review ----------
 
+    /** How many suggestions wait for review: the badge on the admin's screens. */
+    public int pendingCount() {
+        return submissions.countPending(now());
+    }
+
     /** Suggestions for the same video, shown together so the admin reads every reason at once. */
     public record ReviewGroup(String videoKey, int count, OffsetDateTime earliestExpiresAt,
                               List<ExistingClip> existingClips, List<SubmissionRow> items) {

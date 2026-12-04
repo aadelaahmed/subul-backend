@@ -26,6 +26,7 @@ item in `qa-contract-audit.md`.
 | `SUBUL_VIDEO_HOSTS` | Leave as in `render.yaml` (six sites) | Set in the blueprint: to change it, edit `render.yaml` and push (a dashboard edit is overwritten on the next blueprint sync) |
 | `SUBUL_API_DOCS_ENABLED` | `false` | `true` publishes every admin endpoint |
 | `SUBUL_CORS_ORIGINS` | Empty (phones need none) | A wrong value only matters for a web version |
+| `SUBUL_DAILY_REMINDER_*`, `SUBUL_SUGGEST_REMINDER_*` | Leave unset to use the defaults (daily 20:00 opening bab `tazkiya`; suggest Tuesday/Friday 21:00), or set the wording you choose | Reminders show the default wording; a bad time or day number stops the server at start with a clear message |
 | `SPRING_PROFILES_ACTIVE` | **Not set** | `dev` would turn on dev sign-in; the server refuses to start that way with a real database (`DevLoginGuard`) |
 
 - [ ] After deploy: `https://subul-api.onrender.com/actuator/health` says `UP`; `/privacy` and `/delete-account` open on a phone; `/swagger-ui.html` is **not** found.
@@ -48,7 +49,7 @@ item in `qa-contract-audit.md`.
 
 - [ ] `pubspec.yaml` `version:` raised for every upload (Play refuses a build number it has seen).
 - [ ] `release.json`: `API_BASE_URL` = the https server, `DEV_LOGIN` = `false` (the build script enforces both), `GOOGLE_SERVER_CLIENT_ID` filled (A1).
-- [ ] `build-release.bat` → `dist\subul-<version>.aab`. **Do not upload the old `dist\subul-0.1.0-build1.aab`**: it was built before the Task 3–6 fixes and without a Google client id.
+- [ ] `build-release.bat` → `dist\subul-<version>.aab`. (Android SDK Platform 37, needed by the reminder plugin, was installed by the first debug build on 4 Dec; `build-debug.bat` checks the Android build without signing.) **Do not upload the old `dist\subul-0.1.0-build1.aab`**: it was built before the Task 3–6 fixes and without a Google client id.
 
 # Part B — Device smoke test
 
@@ -123,6 +124,21 @@ For each accepted row:
 - [ ] Largest font + smallest phone on every screen above: no yellow/black overflow stripes, no cut-off buttons.
 - [ ] App in the background for 10+ minutes, then back: still signed in, the screen still works (pull to refresh).
 - [ ] Slow network (Developer options or a weak signal): spinners show, no double submissions when tapping twice.
+
+## 7. Reminders (Android 13+ phone; also one Android 12 or older if you have it)
+
+Create and publish a bab with the address `tazkiya` (تزكية النفس) with 2–3 clips first: the daily reminder opens its clips. Run this on the **release** build from Play internal or closed testing (code shrinking is on there), not only on a debug build.
+
+- [ ] Fresh install: the home screen shows **نذكّرك بمقطع كل يوم؟** (no system dialog before it). **ليس الآن** → the card goes and never comes back after restarting the app.
+- [ ] Reinstall (or clear data), tap **نعم، ذكّرني** → Android asks to allow notifications → allow.
+- [ ] Bell (top of home) → **التذكيرات**: both on, "كل يوم · 8:00 م" and "الثلاثاء والجمعة · 9:00 م". Set **مقطع اليوم** to 2 minutes from now, close the app (swipe it away) → the notification arrives with the small arch icon. It is scheduled "inexact" on purpose: usually within a minute or two, up to about 15 minutes late when the phone is idle.
+- [ ] Tap it → the app opens on the first clip of تزكية النفس. Do it again (next day, or set the time again) → the next clip, not the same one.
+- [ ] Set the suggest reminder to 2 minutes from now → tap it → the suggest form (sign-in first if signed out).
+- [ ] Restart the phone, wait for a reminder time → it still arrives.
+- [ ] Turn **مقطع اليوم** off → no daily reminder any more.
+- [ ] Fresh install, **نعم، ذكّرني**, then **Don't allow** in Android's dialog → the reminders screen says notifications are blocked. (Switching them off later in the phone's settings stops the reminders but the screen does not notice yet: audit P2-25.)
+- [ ] Unpublish the tazkiya bab, tap a daily reminder → "باب مقطع اليوم غير متاح الآن." and the home screen; no crash.
+- [ ] Admin: send a suggestion from another account, then open the app as admin (or bring it back to the front) → a number on **حسابي** and on **مراجعة الاقتراحات**; review it → the number goes down.
 
 # Part C — When something fails, send back
 

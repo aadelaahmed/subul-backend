@@ -32,7 +32,8 @@ class SecurityIT extends IntegrationTest {
             "GET, /api/v1/admin/babs",
             "POST, /api/v1/admin/clips",
             "POST, /api/v1/admin/videos/resolve",
-            "GET, /api/v1/admin/submissions"})
+            "GET, /api/v1/admin/submissions",
+            "GET, /api/v1/admin/submissions/count"})
     void signedInEndpointsNeedAToken(String method, String path) {
         assertThat(call(method, path, method.equals("POST") ? Map.of() : null, null).status()).isEqualTo(401);
     }
@@ -55,6 +56,7 @@ class SecurityIT extends IntegrationTest {
             "DELETE, /api/v1/admin/clips/1",
             "POST, /api/v1/admin/videos/resolve",
             "GET, /api/v1/admin/submissions",
+            "GET, /api/v1/admin/submissions/count",
             "POST, /api/v1/admin/submissions/1/accept",
             "POST, /api/v1/admin/submissions/1/reject"})
     void normalUsersCannotUseAdminEndpoints(String method, String path) {
@@ -92,6 +94,8 @@ class SecurityIT extends IntegrationTest {
     void aStaleTokenDoesNotBreakPublicReadsOrSignIn() {
         assertThat(get("/api/v1/babs", "garbage").status()).isEqualTo(200);
         assertThat(get("/api/v1/sources", "garbage").status()).isEqualTo(200);
+        assertThat(get("/api/v1/reminders", "garbage").status()).isEqualTo(200);
+        assertThat(get("/api/v1/reminders").status()).isEqualTo(200);
         assertThat(post("/api/v1/auth/dev", Map.of("name", unique("again"), "admin", false), "garbage").status())
                 .isEqualTo(200);
     }
