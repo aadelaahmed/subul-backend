@@ -35,8 +35,8 @@ item in `qa-contract-audit.md`.
 ## A3. Rate limiting (audit P2-5)
 
 - Render puts every service behind its free DDoS protection automatically; there is nothing to configure, but there are no per-route limits either.
-- In place already: sign-in needs a real Google token (no password guessing), suggestions are capped at 20 per user per day, every admin call needs an admin token.
-- Missing: a per-IP limit on `/api/v1/auth/*`. Two ways: (a) a custom domain proxied by Cloudflare, whose free plan includes one rate-limiting rule (e.g. `/api/v1/auth/` › 10 requests per 10 s per IP › block); (b) a small limit inside the server. **Decide before the first public release:** the app has the server address built in, so moving to a custom domain later leaves older installs on `onrender.com`, outside Cloudflare.
+- In place: sign-in needs a real Google token (no password guessing), suggestions are capped at 20 per user per day, every admin call needs an admin token, and **sign-in is limited per client address inside the server** (20 attempts at once, refilling 20 per minute; 429 with `Retry-After`). Tune with `SUBUL_AUTH_RATE_LIMIT_BURST`, `_PER_MINUTE`, `_ENABLED` on Render; the defaults need nothing.
+- [ ] After deploy, check that the limit sees real addresses: sign in normally from two phones on different networks; neither is refused. (The server reads Cloudflare's `CF-Connecting-IP`, which Render's edge sets. If Render ever stops sending it, every client would share one bucket and sign-in would start failing with 429 under load: set `SUBUL_AUTH_RATE_LIMIT_ENABLED=false` and reopen P2-5.)
 
 ## A4. Google Play Console
 

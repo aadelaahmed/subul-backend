@@ -83,6 +83,7 @@ and doc 09 (Render + Neon); set Render's auto-deploy to wait for CI.
 | `SUBUL_ADMIN_EMAILS` | Verified emails that become admin on sign-in | To bootstrap admins |
 | `YOUTUBE_API_KEY` | YouTube Data API v3 key | Optional; without it, titles and durations are not fetched |
 | `SUBUL_VIDEO_HOSTS` | Sites whose links are accepted (`youtube.com` covers youtu.be, `facebook.com` covers fb.watch, `spotify.com` covers spotify.link, subdomains included) | Optional; default `youtube.com,facebook.com,instagram.com,tiktok.com,soundcloud.com,spotify.com`; `*` accepts any http(s) link |
+| `SUBUL_AUTH_RATE_LIMIT_BURST`, `_PER_MINUTE`, `_ENABLED` | Sign-in (`POST /api/v1/auth/*`) per client address: attempts allowed at once, refill per minute, on/off | Optional; default 20, 20, on (off in the `dev` profile) |
 | `SUBUL_API_DOCS_ENABLED` | `true` serves Swagger UI and `/v3/api-docs` | Optional; off by default (on in the `dev` profile) |
 | `SUBUL_DAILY_REMINDER_TITLE`, `_BODY`, `_TIME`, `_DAYS`, `_BAB`, `_ENABLED` | The daily reminder the app schedules on the phone: wording, `HH:mm`, days (1 = Monday ... 7 = Sunday), the bab its tap opens | Optional; defaults in `application.yml` (every day 20:00, bab `tazkiya`) |
 | `SUBUL_SUGGEST_REMINDER_TITLE`, `_BODY`, `_TIME`, `_DAYS`, `_ENABLED` | The "suggest a clip" reminder | Optional; default Tuesday and Friday 21:00 |

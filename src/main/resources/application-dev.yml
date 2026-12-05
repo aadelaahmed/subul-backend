@@ -5,6 +5,9 @@ app:
     jwt-secret: dev-only-secret-change-me-0123456789abcdef
     # Enables POST /api/v1/auth/dev so you can get a token without Google or Apple.
     dev-login-enabled: true
+  # The live scenarios sign in dozens of users from 127.0.0.1 in seconds.
+  auth-rate-limit:
+    enabled: false
   cors:
     # Any local dev server (Flutter web, a web front end) may call the API.
     allowed-origins: http://localhost:*,http://127.0.0.1:*

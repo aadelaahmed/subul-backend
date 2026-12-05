@@ -37,6 +37,7 @@ import org.springframework.web.client.RestClient;
 public abstract class IntegrationTest {
 
     private static final AtomicInteger SEQ = new AtomicInteger();
+    private static final AtomicInteger ADDRESSES = new AtomicInteger();
     private static final String ID_CHARS = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789_-";
 
     @Value("${local.server.port}")
@@ -46,6 +47,17 @@ public abstract class IntegrationTest {
     protected JdbcClient jdbc;
 
     protected RestClient http;
+
+    /**
+     * The client address every call claims (Cloudflare's {@code CF-Connecting-IP}). Each test gets its
+     * own, so the sign-in limit (20 at once per address) counts per test, not across the whole run.
+     */
+    protected String clientAddress = nextAddress();
+
+    private static String nextAddress() {
+        int n = ADDRESSES.getAndIncrement();
+        return "198.18." + (n / 250) % 256 + "." + (n % 250 + 1);
+    }
 
     @BeforeEach
     void setUpHttpClient() {
@@ -78,6 +90,7 @@ public abstract class IntegrationTest {
         RestClient.RequestBodySpec spec = http.method(HttpMethod.valueOf(method))
                 .uri(path)
                 .accept(MediaType.APPLICATION_JSON, MediaType.APPLICATION_PROBLEM_JSON);
+        spec = spec.header("CF-Connecting-IP", clientAddress);
         if (token != null) {
             spec = spec.header(HttpHeaders.AUTHORIZATION, "Bearer " + token);
         }

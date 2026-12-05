@@ -14,6 +14,9 @@ import com.nimbusds.jose.proc.SecurityContext;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
 import org.junit.jupiter.api.Test;
+import org.springframework.http.HttpHeaders;
+import org.springframework.http.MediaType;
+import org.springframework.http.ResponseEntity;
 import org.springframework.security.oauth2.jose.jws.MacAlgorithm;
 import org.springframework.security.oauth2.jwt.JwsHeader;
 import org.springframework.security.oauth2.jwt.JwtClaimsSet;
@@ -120,6 +123,40 @@ class SecurityIT extends IntegrationTest {
         assertThat(post("/api/v1/auth/google", Map.of("idToken", "x"), null).status()).isEqualTo(503);
         assertThat(post("/api/v1/auth/apple", Map.of("idToken", "x"), null).status()).isEqualTo(503);
         assertThat(post("/api/v1/auth/google", Map.of(), null).status()).isEqualTo(400);
+    }
+
+    @Test
+    void signInIsLimitedPerClientAddressAndAnswers429WithRetryAfter() {
+        clientAddress = "203.0.113.77";
+        int allowed = 0;
+        ResponseEntity<String> refused = null;
+        for (int i = 0; i < 30 && refused == null; i++) {
+            ResponseEntity<String> r = http.post().uri("/api/v1/auth/google")
+                    .header("CF-Connecting-IP", clientAddress)
+                    .contentType(MediaType.APPLICATION_JSON)
+                    .body(Map.of("idToken", "x"))
+                    .retrieve()
+                    .onStatus(status -> true, (request, res) -> { })
+                    .toEntity(String.class);
+            if (r.getStatusCode().value() == 429) {
+                refused = r;
+            } else {
+                assertThat(r.getStatusCode().value()).isEqualTo(503);  // reached the controller: Google is off here
+                allowed++;
+            }
+        }
+
+        // 20 at once (the default burst); a slow machine may earn one or two more while the loop runs.
+        assertThat(allowed).isBetween(20, 25);
+        assertThat(refused).isNotNull();
+        assertThat(refused.getHeaders().getFirst(HttpHeaders.RETRY_AFTER)).matches("[1-9][0-9]*");
+        assertThat(refused.getHeaders().getContentType().toString()).startsWith("application/problem+json");
+        assertThat(refused.getBody()).contains("Too many sign-in attempts");
+
+        // The rest of the API, and other addresses, are not affected.
+        assertThat(get("/api/v1/babs").status()).isEqualTo(200);
+        clientAddress = "203.0.113.78";
+        assertThat(post("/api/v1/auth/google", Map.of("idToken", "x"), null).status()).isEqualTo(503);
     }
 
     @Test
