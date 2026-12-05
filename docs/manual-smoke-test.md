@@ -138,7 +138,8 @@ Create and publish a bab with the address `tazkiya` (تزكية النفس) with
 - [ ] Set the suggest reminder to 2 minutes from now → tap it → the suggest form (sign-in first if signed out).
 - [ ] Restart the phone, wait for a reminder time → it still arrives.
 - [ ] Turn **مقطع اليوم** off → no daily reminder any more.
-- [ ] Fresh install, **نعم، ذكّرني**, then **Don't allow** in Android's dialog → the reminders screen says notifications are blocked. (Switching them off later in the phone's settings stops the reminders but the screen does not notice yet: audit P2-25.)
+- [ ] Fresh install, **نعم، ذكّرني**, then **Don't allow** in Android's dialog → the reminders screen says notifications are blocked.
+- [ ] With reminders on and allowed, switch Subul's notifications off in the phone's settings, come back to the app → the reminders screen shows the blocked banner. Switch them on again, come back → the banner is gone.
 - [ ] Unpublish the tazkiya bab, tap a daily reminder → "باب مقطع اليوم غير متاح الآن." and the home screen; no crash.
 - [ ] Admin: send a suggestion from another account, then open the app as admin (or bring it back to the front) → a number on **حسابي** and on **مراجعة الاقتراحات**; review it → the number goes down.
 
