@@ -121,4 +121,18 @@ class ClipServiceTest {
         assertApiError(() -> service.delete(404), HttpStatus.NOT_FOUND);
         assertApiError(() -> service.get(404), HttpStatus.NOT_FOUND);
     }
+
+    @Test
+    void theShowHideSwitchChangesOnlyPublishedAndRefusesAnUnknownClip() {
+        when(clips.setPublished(5, false)).thenReturn(1);
+
+        ClipService.AdminClip hidden = service.setPublished(5, false);
+
+        verify(clips).setPublished(5, false);
+        verify(clips, never()).update(anyLong(), org.mockito.ArgumentMatchers.anyInt(), org.mockito.ArgumentMatchers.any(),
+                org.mockito.ArgumentMatchers.any(), org.mockito.ArgumentMatchers.any(), org.mockito.ArgumentMatchers.anyBoolean());
+        verify(clips, never()).unlinkFromOtherBabs(anyLong(), anyCollection());
+        assertThat(hidden.clip().id()).isEqualTo(5);
+        assertApiError(() -> service.setPublished(404, true), HttpStatus.NOT_FOUND);
+    }
 }

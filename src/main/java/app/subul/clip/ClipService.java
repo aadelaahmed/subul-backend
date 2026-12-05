@@ -59,6 +59,15 @@ public class ClipService {
         return get(id);
     }
 
+    /** The admin's show/hide switch. Nothing else about the clip changes, so it can be flipped back at any time. */
+    @Transactional
+    public AdminClip setPublished(long id, boolean published) {
+        if (clips.setPublished(id, published) == 0) {
+            throw ApiException.notFound("Clip " + id);
+        }
+        return get(id);
+    }
+
     /** Adds an existing clip to more abwab (used when a suggestion duplicates a clip we already have). */
     @Transactional
     public void addToBabs(long clipId, List<Long> babIds) {

@@ -274,6 +274,45 @@ class AdminApiIT extends IntegrationTest {
         assertThat(get("/api/v1/admin/babs/999999999/clips", admin).status()).isEqualTo(404);
     }
 
+    @Test
+    void hidingAClipTakesItOutOfTheAppAndShowingItPutsItBackInItsPlace() {
+        String admin = newAdmin();
+        long bab = newBab(admin, true);
+        long first = newClip(admin, youtube(newVideoId()), 0, bab);
+        long middle = newClip(admin, youtube(newVideoId()), 0, bab);
+        long last = newClip(admin, youtube(newVideoId()), 0, bab);
+        String url = "/api/v1/admin/clips/" + middle + "/published";
+
+        Res hidden = put(url, Map.of("published", false), admin);
+
+        assertThat(hidden.status()).isEqualTo(200);
+        assertThat(hidden.map()).containsEntry("published", false);
+        assertThat((List) hidden.get("babIds")).containsExactly((int) bab);
+        Res page = get("/api/v1/babs/" + slugOf(bab) + "/clips");
+        assertThat(ids((List) page.get("items"))).containsExactly(first, last);
+        assertThat(((Map) page.get("bab")).get("clipCount")).isEqualTo(2);
+        assertThat(get("/api/v1/clips/" + middle).status()).isEqualTo(404);
+        assertThat(adminClipIds(bab, admin)).containsExactly(first, middle, last);  // the admin still sees it
+        assertThat(put(url, Map.of("published", false), admin).status()).isEqualTo(200);  // hiding twice is fine
+
+        Res shown = put(url, Map.of("published", true), admin);
+
+        assertThat(shown.map()).containsEntry("published", true);
+        assertThat(ids((List) get("/api/v1/babs/" + slugOf(bab) + "/clips").get("items"))).containsExactly(first, middle, last);
+        assertThat(get("/api/v1/clips/" + middle).status()).isEqualTo(200);
+    }
+
+    @Test
+    void theShowHideSwitchValidatesItsInput() {
+        String admin = newAdmin();
+        long bab = newBab(admin, true);
+        long clip = newClip(admin, youtube(newVideoId()), 0, bab);
+
+        assertFieldError(put("/api/v1/admin/clips/" + clip + "/published", Map.of(), admin), "published");
+        assertThat(put("/api/v1/admin/clips/999999999/published", Map.of("published", false), admin).status())
+                .isEqualTo(404);
+    }
+
     // ---------- helpers ----------
 
     private List<Long> adminClipIds(long bab, String admin) {

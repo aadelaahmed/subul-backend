@@ -99,7 +99,7 @@ Other settings live in `src/main/resources/application.yml` (`app.submissions.re
 | Anyone | `GET /api/v1/babs`, `/babs/{slug}`, `/babs/{slug}/clips`, `/clips/{id}`, `/sources`, `/sources/{id}/clips`, `/reminders` |
 | Sign-in | `POST /api/v1/auth/google`, `/auth/apple` (and `/auth/dev` in dev) |
 | Signed-in user | `GET /api/v1/me`, `POST /api/v1/submissions`, `GET /api/v1/me/submissions` |
-| Admin | `/api/v1/admin/babs`, `/admin/sources`, `/admin/clips`, `/admin/videos/resolve`, `/admin/submissions` (+ `/count`, `/{id}/accept`, `/{id}/reject`), `PUT /admin/babs/{id}/clips/order` |
+| Admin | `/api/v1/admin/babs`, `/admin/sources`, `/admin/clips`, `/admin/videos/resolve`, `/admin/submissions` (+ `/count`, `/{id}/accept`, `/{id}/reject`), `PUT /admin/babs/{id}/clips/order`, `PUT /admin/clips/{id}/published` (show/hide a clip) |
 
 Lists use cursor pagination: pass `nextCursor` back as `?cursor=`. Errors are RFC 9457 `application/problem+json`.
 

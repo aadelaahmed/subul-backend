@@ -67,6 +67,10 @@ class ClipController {
             @NotEmpty List<@NotNull Long> babIds) {
     }
 
+    /** The show/hide switch: only {@code published} changes. */
+    record PublishedRequest(@NotNull Boolean published) {
+    }
+
     // ---- Public ----
 
     @GetMapping("/api/v1/clips/{id}")
@@ -112,6 +116,13 @@ class ClipController {
     ClipService.AdminClip update(@PathVariable long id, @Valid @RequestBody UpdateClipRequest r) {
         return service.update(id,
                 new ClipService.ClipFields(r.startSec(), r.endSec(), r.title(), r.summary(), r.published(), r.babIds()));
+    }
+
+    @PutMapping("/api/v1/admin/clips/{id}/published")
+    @Tag(name = "Admin: clips")
+    @Operation(summary = "Show or hide a clip for users. Its abwab and order are kept, so it can be switched back at any time.")
+    ClipService.AdminClip setPublished(@PathVariable long id, @Valid @RequestBody PublishedRequest r) {
+        return service.setPublished(id, r.published());
     }
 
     @DeleteMapping("/api/v1/admin/clips/{id}")

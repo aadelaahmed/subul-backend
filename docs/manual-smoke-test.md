@@ -114,6 +114,8 @@ For each accepted row:
 - [ ] Open a bab → **أضف مقطعًا** → paste a YouTube link → **جلب** shows title and length; times from the link; save.
 - [ ] Drag clips into a new order (long-press on the phone); the user side shows the same order.
 - [ ] Publish/hide a bab with the switch; the user side follows after a refresh.
+- [ ] Show/hide one clip: in a bab, turn a clip's switch off → a normal account no longer sees it (pull to refresh or reopen the bab) and the bab's count drops; turn it on → it is back **in the same place**.
+- [ ] From the user side as admin: open a clip → the eye button (top) hides it → grey banner "مخفي عن المستخدمين"; **تراجع** in the snackbar brings it back. Hide it, go back: the clip is faded and marked in the list.
 - [ ] حسابي › **مراجعة الاقتراحات**: the suggestion from step 4 is there; **قبول** with a title → the clip appears in the bab for users; the suggester sees "قُبل". **رفض** with a note → they see the note.
 - [ ] Sources: add one with a channel link, give a clip that source, delete the source → the clip stays, without a source name.
 - [ ] Import (laptop web build is easiest): copy 3 rows from Google Sheets (one with an unknown bab) → preview says 2 ready, 1 with a problem → import → the 2 clips are in their abwab.

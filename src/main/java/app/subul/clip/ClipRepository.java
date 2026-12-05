@@ -151,6 +151,14 @@ public class ClipRepository {
                 .update();
     }
 
+    /** Shows or hides the clip everywhere users see it. Its abwab and its place in them are kept. */
+    public int setPublished(long id, boolean published) {
+        return jdbc.sql("UPDATE clips SET is_published = :published, updated_at = now() WHERE id = :id")
+                .param("id", id)
+                .param("published", published)
+                .update();
+    }
+
     public int delete(long id) {
         return jdbc.sql("DELETE FROM clips WHERE id = :id").param("id", id).update();
     }

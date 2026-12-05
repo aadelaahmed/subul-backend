@@ -35,6 +35,7 @@ class SecurityIT extends IntegrationTest {
             "GET, /api/v1/admin/babs",
             "POST, /api/v1/admin/clips",
             "POST, /api/v1/admin/videos/resolve",
+            "PUT, /api/v1/admin/clips/1/published",
             "GET, /api/v1/admin/submissions",
             "GET, /api/v1/admin/submissions/count"})
     void signedInEndpointsNeedAToken(String method, String path) {
@@ -56,6 +57,7 @@ class SecurityIT extends IntegrationTest {
             "GET, /api/v1/admin/clips/1",
             "POST, /api/v1/admin/clips",
             "PUT, /api/v1/admin/clips/1",
+            "PUT, /api/v1/admin/clips/1/published",
             "DELETE, /api/v1/admin/clips/1",
             "POST, /api/v1/admin/videos/resolve",
             "GET, /api/v1/admin/submissions",
