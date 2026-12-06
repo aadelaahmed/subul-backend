@@ -8,7 +8,7 @@ import java.util.Map;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 
-import app.subul.submission.SubmissionService;
+import app.subul.application.submission.SubmissionService;
 
 /** Suggestions from users, and the admin review that turns them into clips. */
 @SuppressWarnings({"rawtypes", "unchecked"})

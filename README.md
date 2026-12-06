@@ -62,8 +62,9 @@ The same scenarios run in the app (Account › فحص الخادم, debug builds
 ## Tests
 
 ```bash
-mvn test      # 10 unit test classes: parsing, services, tokens, YouTube client (no Docker)
-mvn verify    # + 5 integration test classes (*IT.java) against PostgreSQL in Testcontainers (Docker required)
+mvn test      # 27 unit test classes (no Docker), mirroring the layers: domain rules, use cases with mocked ports,
+              # adapters (tokens, YouTube, rate limit), and ArchitectureTest (the onion rules, ArchUnit)
+mvn verify    # + 7 integration test classes (*IT.java) over HTTP against PostgreSQL in Testcontainers (Docker required)
 SUBUL_TEST_DB=embedded mvn verify   # force the embedded PostgreSQL (picked automatically when Docker is not running)
 ```
 
@@ -107,22 +108,57 @@ Other settings live in `src/main/resources/application.yml` (`app.submissions.re
 
 Lists use cursor pagination: pass `nextCursor` back as `?cursor=`. Every clip has a `length`: `"short"`, `"medium"` or `"long"`. **Nobody chooses it; the server computes it** (`ClipLengths`): a YouTube Shorts, Instagram / Facebook Reel or TikTok link is short; otherwise the span (end − start, or the video's length − start when there is no end) is short under `SUBUL_SHORT_UNDER_MINUTES` (8), medium up to `SUBUL_LONG_OVER_MINUTES` (45, included) and long above. A suggestion's `length` is computed only from what the user typed (suggesting never calls YouTube), so it is `null` when there is no end time; the admin sets the end time while accepting and the length is computed from the final times. The request's `length` is the admin's pick: optional on `POST /admin/clips` and accept, required only when the length can't be computed (400 with `errors.length`). A pick (there, on `PUT /admin/clips/{id}` when it differs from the clip's, or through `PUT /admin/clips/{id}/length`) is remembered in `clips.length_manual` (V4); otherwise a time change computes the length again. A user's `length` on a suggestion is ignored. `/babs/{slug}/clips?length=short` lists only one kind; a bab carries `shortCount`, `mediumCount` and `longCount`. The minutes are served at `/clip-lengths` for the app. A suggestion's `reason` is optional (V5; blank is stored as `null`, at most 1000 characters). Errors are RFC 9457 `application/problem+json`.
 
-## Code layout
+## Code layout (onion)
+
+Dependencies point inward only. `ArchitectureTest` (ArchUnit) fails the build when a class breaks a rule.
 
 ```
 app.subul
-├── bab          abwab: public list/page, admin CRUD and clip ordering
-├── clip         clips: the core unit; shared create/update logic
-├── source       shows and channels
-├── video        link parsing, YouTube metadata, the videos table
-├── submission   user suggestions, review queue (and its waiting count), hourly expiry job
-├── reminder     the wording/days/time of the phone reminders (GET /api/v1/reminders)
-├── auth         Google/Apple ID token checks, our JWTs, /me
-├── common       errors, cursor pagination, JDBC helpers
-└── config       security, properties, OpenAPI, clock
+├── domain           ring 1, plain Java (no Spring, no SQL, no HTTP)
+│   ├── DomainException   a refused rule + its Reason (INVALID, NOT_FOUND, CONFLICT, ...); no HTTP status
+│   ├── catalog      Bab, ClipView, RankedClip, Source, Video, VideoMetadata; rules: ClipLength(s), LengthBands,
+│   │                VideoLinkParser, VideoRef, OpenUrls, Thumbnails
+│   ├── submission   Submission, ExistingClip
+│   └── account      User, DisplayNames
+├── application      ring 2, use cases + the ports they need (Spring only for @Service, @Transactional, settings)
+│   ├── shared       Cursor, Page (keyset paging)
+│   ├── catalog      BrowseService (public reads), BabService, ClipService, SourceService, VideoService;
+│   │                ports BabRepository, ClipRepository, SourceRepository, VideoRepository, VideoMetadataClient;
+│   │                ClipLengthSettings, VideoSettings
+│   ├── submission   SubmissionService; port SubmissionRepository; SubmissionSettings
+│   ├── account      AccountService; ports UserRepository, IdentityVerifier, TokenIssuer; AccountSettings
+│   └── reminder     ReminderSettings (served as is at GET /api/v1/reminders)
+├── infrastructure   ring 3, driven adapters (what the core calls out to)
+│   ├── persistence  Jdbc*Repository: all SQL (JdbcClient), one per port; Sql helpers
+│   ├── youtube      YouTubeClient implements VideoMetadataClient; YouTubeProperties
+│   ├── auth         JwtTokenIssuer, IdTokenVerifier (Google/Apple), JwtConfig (keys), DevLoginGuard, AuthProperties
+│   ├── scheduling   SubmissionExpiryJob (hourly)
+│   └── config       Clock, CatalogBeans (domain rules as beans)
+└── web              ring 3, driving adapter (HTTP in)
+    ├── catalog, submission, account, reminder, site   controllers + request/response records
+    ├── security     SecurityConfig (filter chain, CORS), UserRoles, CurrentUser
+    ├── ratelimit    sign-in rate limit filter
+    └── GlobalExceptionHandler   DomainException.Reason -> HTTP status, problem+json with errors{field}
 ```
 
-Each feature package holds its repository (SQL), service (rules) and controller (HTTP). Schema changes go in a new `src/main/resources/db/migration/V<n>__<what>.sql`; never edit a migration that has run.
+The rules `ArchitectureTest` checks:
+
+| Rule | Why |
+| --- | --- |
+| `domain` depends only on `domain` and `java.*` | The center knows nothing about frameworks, storage or HTTP |
+| `application` depends only on `application`, `domain`, `java.*` and Spring's bean / transaction / settings annotations | Use cases reach the outside only through their own ports |
+| `infrastructure` and `web` never depend on each other | Adapters are independent; Spring wires them by the port types |
+| `web` never uses a port (an interface in `application`) | Controllers call a use case, never a repository or client directly |
+| Only `infrastructure` touches JDBC (`org.springframework.jdbc`, `java.sql`, `javax.sql`) | SQL has one home |
+| No cycles between `application.*` areas, nor between `domain.*` areas | catalog ← submission → account, one way only |
+
+**Where new code goes.** A new rule → `domain`. A new action → a method on a service in `application` (and a port
+method if it needs storage or another system). A new table or query → the port in `application` plus its
+`Jdbc*Repository`. A new outside system (oEmbed, an LLM, email) → a port in `application`, its adapter in
+`infrastructure`. A new endpoint → a controller in `web` that calls one service. A new setting → a `*Settings`
+record next to the use case that needs it (or `*Properties` in the adapter when only the adapter uses it).
+
+Schema changes go in a new `src/main/resources/db/migration/V<n>__<what>.sql`; never edit a migration that has run.
 
 ## What was verified before handoff
 

@@ -1,5 +1,9 @@
 # Subul — QA Contract Audit
 
+> **Paths below are from before the onion restructure (7 Dec 2026).** The packages moved: see the README
+> section "Code layout (onion)" (e.g. `submission/SubmissionRepository` is now
+> `infrastructure/persistence/JdbcSubmissionRepository` behind the port `application/submission/SubmissionRepository`).
+
 Audit date: 2026-12-03. Scope: `subul-backend` (Spring Boot 4.1.1) and `subul-app` (Flutter 3.50), read-only review, no code changed.
 Baseline at audit time: backend tests green, `flutter analyze` clean, 59 Flutter tests, live scenario kit 129/129.
 **P2-25 a–c (2026-12-05):** reminders now notice notifications switched off in the phone's settings (start, resume, reminders screen), re-read the server settings on resume at most once a day, and rotate the daily clip through the whole bab page by page (section 3). Re-run on the laptop: backend 287/287, Flutter analyze clean + 605/605 (12 new tests in `reminders_test.dart`), live scenarios 182/182. Production deployment (Render, Neon, Google ids, Play) is deferred to the handover with Ahmed; the step-by-step guide is learning doc 20.

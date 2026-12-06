@@ -1,0 +1,53 @@
+package app.subul.application.catalog;
+
+import java.util.Collection;
+import java.util.List;
+import java.util.Optional;
+
+import app.subul.application.shared.Cursor;
+import app.subul.domain.catalog.RankedClip;
+
+/**
+ * Port: where clips and their place in each bab are stored. Implemented in {@code infrastructure.persistence}.
+ * Methods that change rows return how many changed, so callers can answer 404 for an unknown id.
+ */
+public interface ClipRepository {
+
+    /** Published clips of a bab after {@code after}, in the admin's order; {@code length} null = every kind. */
+    List<RankedClip> pageForBab(long babId, String length, Cursor after, int limit);
+
+    /** Every clip of a bab, published or not, in order (the admin's list). */
+    List<RankedClip> allForBab(long babId);
+
+    /** Published clips from one source, newest first. */
+    List<RankedClip> pageForSource(long sourceId, Cursor after, int limit);
+
+    Optional<RankedClip> findById(long id);
+
+    List<Long> babIdsOf(long clipId);
+
+    long insert(long videoId, int startSec, Integer endSec, String title, String summary, String length,
+                boolean lengthManual, boolean published, Long createdBy);
+
+    int update(long id, int startSec, Integer endSec, String title, String summary, String length,
+               boolean lengthManual, boolean published);
+
+    /** The admin's pick: also marks the length as chosen by hand. */
+    int setLength(long id, String length);
+
+    int setPublished(long id, boolean published);
+
+    int delete(long id);
+
+    /** Adds the clip at the end of the bab; no-op when it is already there (its place is kept). */
+    void appendToBab(long clipId, long babId);
+
+    void unlinkFromOtherBabs(long clipId, Collection<Long> keepBabIds);
+
+    List<Long> clipIdsInBab(long babId);
+
+    /** Clips that are in this bab and no other: deleting the bab would leave them in none. */
+    List<Long> clipIdsOnlyInBab(long babId);
+
+    void setSortOrder(long clipId, long babId, int sortOrder);
+}
