@@ -126,6 +126,12 @@ For each accepted row:
 - [ ] Largest font + smallest phone on every screen above: no yellow/black overflow stripes, no cut-off buttons.
 - [ ] App in the background for 10+ minutes, then back: still signed in, the screen still works (pull to refresh).
 - [ ] Slow network (Developer options or a weak signal): spinners show, no double submissions when tapping twice.
+- [ ] Dark mode: first launch with the phone in dark mode opens dark (حسابي › المظهر shows «الإعداد التلقائي للنظام»);
+      switch the phone to light and back: the app follows without a restart.
+- [ ] The sun/moon button on the home screen flips light ↔ dark at once; close and reopen the app: the choice is kept.
+- [ ] In dark mode, walk every screen above (bab header, clip, suggest form, my suggestions, account, admin pages,
+      dialogs, snackbars): no white boxes, no dark text on dark, status bar icons light.
+- [ ] حسابي › المظهر › «الإعداد التلقائي للنظام» goes back to following the phone; also works when signed out.
 
 ## 7. Reminders (Android 13+ phone; also one Android 12 or older if you have it)
 
