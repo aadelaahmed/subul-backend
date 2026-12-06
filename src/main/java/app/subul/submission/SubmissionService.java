@@ -18,6 +18,7 @@ import org.springframework.transaction.annotation.Transactional;
 import app.subul.auth.UserRepository;
 import app.subul.bab.BabRepository;
 import app.subul.clip.ClipLength;
+import app.subul.clip.ClipLengths;
 import app.subul.clip.ClipService;
 import app.subul.common.ApiException;
 import app.subul.common.Cursor;
@@ -39,34 +40,32 @@ public class SubmissionService {
     private final BabRepository babs;
     private final ClipService clips;
     private final VideoService videos;
+    private final ClipLengths lengths;
     private final AppProperties.Submissions config;
     private final Clock clock;
 
     public SubmissionService(SubmissionRepository submissions, UserRepository users, BabRepository babs,
-                             ClipService clips, VideoService videos, AppProperties props, Clock clock) {
+                             ClipService clips, VideoService videos, ClipLengths lengths, AppProperties props,
+                             Clock clock) {
         this.submissions = submissions;
         this.users = users;
         this.babs = babs;
         this.clips = clips;
         this.videos = videos;
+        this.lengths = lengths;
         this.config = props.submissions();
         this.clock = clock;
     }
 
     // ---------- Users ----------
 
-    /** {@code length} is the user's "short"/"long" choice; null (an older app) is guessed from the link and times. */
-    public record NewSubmission(String url, long babId, Integer startSec, Integer endSec, String length,
-                                String reason) {
+    /** What the user sends. Short, medium or long is not theirs to choose: the server computes it. */
+    public record NewSubmission(String url, long babId, Integer startSec, Integer endSec, String reason) {
     }
 
-    static final int MIN_REASON = 10;
-
+    /** {@code reason} (why it fits the bab) is optional; blank is stored as none. */
     public SubmissionRow submit(long userId, NewSubmission s) {
-        String reason = s.reason() == null ? "" : s.reason().strip();
-        if (reason.length() < MIN_REASON) {
-            throw ApiException.badRequest("reason", "Tell us in a sentence or two why this clip fits the bab");
-        }
+        String reason = blankToNull(s.reason());
         if (users.findById(userId).isEmpty()) {
             throw new ApiException(HttpStatus.UNAUTHORIZED, "Your account no longer exists; please sign in again");
         }
@@ -90,10 +89,10 @@ public class SubmissionService {
         if (end != null && (end <= (start == null ? 0 : start))) {
             throw ApiException.badRequest("endSec", "endSec must be after startSec");
         }
-        String length = ClipLength.parse(s.length(), "length");
-        if (length == null) {
-            length = ClipLength.guess(s.url(), start, end, null);
-        }
+        // From what the user typed only (an end time, or a Shorts / Reel link): suggesting never calls
+        // YouTube. Null otherwise: while reviewing, the admin opens the link, sets the end time, and the
+        // length is computed from it (or the admin picks it).
+        String length = lengths.compute(null, start == null ? 0 : start, end, s.url());
         long id = submissions.insert(userId, s.url().strip(), ref.key(), s.babId(), start, end, length,
                 reason, now.plus(config.reviewWindow()));
         return submissions.findById(id).orElseThrow();
@@ -144,8 +143,9 @@ public class SubmissionService {
 
     /**
      * How the admin accepts a suggestion: either create a new clip from it, or attach it to a clip
-     * we already have ({@code existingClipId}). Omitted times, length and abwab fall back to what the user
-     * sent. An existing clip keeps its own length.
+     * we already have ({@code existingClipId}). Omitted times and abwab fall back to what the user sent.
+     * length: the admin's pick; omitted, it is computed from the final times (required when it can't be).
+     * An existing clip keeps its own length.
      */
     public record Acceptance(Long existingClipId, String title, String summary, Integer startSec, Integer endSec,
                              String length, List<Long> babIds, Long sourceId, String note) {
@@ -171,11 +171,10 @@ public class SubmissionService {
             VideoRow video = videos.resolve(s.url(), a.sourceId());
             int start = a.startSec() != null ? a.startSec() : (s.startSec() != null ? s.startSec() : 0);
             Integer end = a.endSec() != null ? a.endSec() : s.endSec();
-            String chosen = ClipLength.parse(a.length(), "length");
-            String length = chosen != null ? chosen : s.length();
+            String picked = ClipLength.parse(a.length(), "length");
             clipId = clips.create(video,
-                    new ClipService.ClipFields(start, end, a.title(), a.summary(), length, true, babIds), adminId)
-                    .clip().id();
+                    new ClipService.ClipFields(start, end, a.title(), a.summary(), picked, true, babIds), adminId,
+                    s.url()).clip().id();
         }
         submissions.markAccepted(id, clipId, adminId, blankToNull(a.note()), now());
         return submissions.findById(id).orElseThrow();

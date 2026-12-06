@@ -49,9 +49,10 @@ is already running on 8080.
 |---|---|
 | `browse` | Home, a bab page by page, a clip opening at its time, 404s, all without an account |
 | `admin` | Dashboard cycle: hidden bab, add items (time from the link or typed), reorder, publish, edit, hide, delete, and what users see after each |
-| `suggest` | Suggest form checks (reason, link, hidden bab, times), start time from the link, "my suggestions", users see only their own |
+| `suggest` | Suggest without a reason (it is optional), form checks (link, hidden bab, times), start time from the link, "my suggestions", users see only their own |
 | `review` | Two link forms of one video grouped, accept as new, attach to the same or an existing clip, reject with a note, what each user sees |
 | `links` | A clip from each accepted site (YouTube, YouTube Music, SoundCloud, Facebook, Instagram, TikTok, Spotify) and the link users get with `opensAtStart`; Vimeo and unknown sites refused for admins and users; two share links of one reel grouped; a source's clips, and its clip kept when the source is deleted |
+| `length` | Short, medium or long computed from the times (and short for a Shorts / Reel / TikTok link), unknown without an end time until the admin sets one or picks, the admin's pick kept when the times change, the bab filter by kind |
 | `security` | 401 without or with a broken token, 403 for users on admin calls, stale tokens ignored on public reads, CORS origins |
 | `seed` | Demo abwab and clips marked [تجريبي], one hidden bab, waiting suggestions. Not part of `all` |
 
@@ -85,8 +86,11 @@ and doc 09 (Render + Neon); set Render's auto-deploy to wait for CI.
 | `SUBUL_VIDEO_HOSTS` | Sites whose links are accepted (`youtube.com` covers youtu.be, `facebook.com` covers fb.watch, `spotify.com` covers spotify.link, subdomains included) | Optional; default `youtube.com,facebook.com,instagram.com,tiktok.com,soundcloud.com,spotify.com`; `*` accepts any http(s) link |
 | `SUBUL_AUTH_RATE_LIMIT_BURST`, `_PER_MINUTE`, `_ENABLED` | Sign-in (`POST /api/v1/auth/*`) per client address: attempts allowed at once, refill per minute, on/off | Optional; default 20, 20, on (off in the `dev` profile) |
 | `SUBUL_API_DOCS_ENABLED` | `true` serves Swagger UI and `/v3/api-docs` | Optional; off by default (on in the `dev` profile) |
-| `SUBUL_DAILY_REMINDER_TITLE`, `_BODY`, `_TIME`, `_DAYS`, `_BAB`, `_ENABLED` | The daily reminder the app schedules on the phone: wording, `HH:mm`, days (1 = Monday ... 7 = Sunday), the bab its tap opens | Optional; defaults in `application.yml` (every day 20:00, bab `tazkiya`) |
+| `SUBUL_DAILY_REMINDER_TITLE`, `_BODY`, `_TIME`, `_DAYS`, `_BAB`, `_ENABLED` | The daily reminder the app schedules on the phone: wording, `HH:mm`, days as ISO numbers (6 = Saturday, 7 = Sunday, 1 = Monday ... 5 = Friday; the app lists them Saturday to Friday), the bab its tap opens | Optional; defaults in `application.yml` (every day 20:00, bab `tazkiya`) |
+| `SUBUL_DAILY_BY_LENGTH`, `SUBUL_DAILY_MEDIUM_DAYS`, `SUBUL_DAILY_LONG_DAYS` | Which clip the daily reminder opens: medium on the medium days, long on the long days, short on the rest. A day can't be in both lists; empty lists mean short every day; `false` means any clip, as before | Optional; default on, medium Tuesday (`2`), long Friday (`5`) |
+| `SUBUL_DAILY_SHORT_BODY`, `_MEDIUM_BODY`, `_LONG_BODY` | The notification text on a short, medium or long day | Optional; empty uses `SUBUL_DAILY_REMINDER_BODY` |
 | `SUBUL_SUGGEST_REMINDER_TITLE`, `_BODY`, `_TIME`, `_DAYS`, `_ENABLED` | The "suggest a clip" reminder | Optional; default Tuesday and Friday 21:00 |
+| `SUBUL_SHORT_UNDER_MINUTES`, `SUBUL_LONG_OVER_MINUTES` | Where short, medium and long split, in whole minutes. The server computes every clip's length from its times with them (see "API at a glance"), and the app shows them under each choice | Optional; default 8 and 45 (under 8 قصير, 8 to 45 included متوسط, over 45 طويل) |
 
 `.env.example` lists them all. Spring doesn't read `.env` by itself: export the variables, or set them in your IDE run configuration or container platform.
 
@@ -96,12 +100,12 @@ Other settings live in `src/main/resources/application.yml` (`app.submissions.re
 
 | Who | Endpoints |
 | --- | --- |
-| Anyone | `GET /api/v1/babs`, `/babs/{slug}`, `/babs/{slug}/clips`, `/clips/{id}`, `/sources`, `/sources/{id}/clips`, `/reminders` |
+| Anyone | `GET /api/v1/babs`, `/babs/{slug}`, `/babs/{slug}/clips`, `/clips/{id}`, `/sources`, `/sources/{id}/clips`, `/reminders`, `/clip-lengths` |
 | Sign-in | `POST /api/v1/auth/google`, `/auth/apple` (and `/auth/dev` in dev) |
 | Signed-in user | `GET /api/v1/me`, `POST /api/v1/submissions`, `GET /api/v1/me/submissions` |
-| Admin | `/api/v1/admin/babs`, `/admin/sources`, `/admin/clips`, `/admin/videos/resolve`, `/admin/submissions` (+ `/count`, `/{id}/accept`, `/{id}/reject`), `PUT /admin/babs/{id}/clips/order`, `PUT /admin/clips/{id}/published` (show/hide a clip), `PUT /admin/clips/{id}/length` (short/long) |
+| Admin | `/api/v1/admin/babs`, `/admin/sources`, `/admin/clips`, `/admin/videos/resolve`, `/admin/submissions` (+ `/count`, `/{id}/accept`, `/{id}/reject`), `PUT /admin/babs/{id}/clips/order`, `PUT /admin/clips/{id}/published` (show/hide a clip), `PUT /admin/clips/{id}/length` (the admin picks short / medium / long) |
 
-Lists use cursor pagination: pass `nextCursor` back as `?cursor=`. Every clip and suggestion has a `length`, `"short"` or `"long"`: the user chooses it when suggesting, admins can change it, and `/babs/{slug}/clips?length=short` lists only one kind (a bab also carries `shortCount` and `longCount`). When nobody chose, it is guessed: Shorts, TikToks and Reels, and anything of 3 minutes or less, are short (`ClipLength`, migration V3). Errors are RFC 9457 `application/problem+json`.
+Lists use cursor pagination: pass `nextCursor` back as `?cursor=`. Every clip has a `length`: `"short"`, `"medium"` or `"long"`. **Nobody chooses it; the server computes it** (`ClipLengths`): a YouTube Shorts, Instagram / Facebook Reel or TikTok link is short; otherwise the span (end − start, or the video's length − start when there is no end) is short under `SUBUL_SHORT_UNDER_MINUTES` (8), medium up to `SUBUL_LONG_OVER_MINUTES` (45, included) and long above. A suggestion's `length` is computed only from what the user typed (suggesting never calls YouTube), so it is `null` when there is no end time; the admin sets the end time while accepting and the length is computed from the final times. The request's `length` is the admin's pick: optional on `POST /admin/clips` and accept, required only when the length can't be computed (400 with `errors.length`). A pick (there, on `PUT /admin/clips/{id}` when it differs from the clip's, or through `PUT /admin/clips/{id}/length`) is remembered in `clips.length_manual` (V4); otherwise a time change computes the length again. A user's `length` on a suggestion is ignored. `/babs/{slug}/clips?length=short` lists only one kind; a bab carries `shortCount`, `mediumCount` and `longCount`. The minutes are served at `/clip-lengths` for the app. A suggestion's `reason` is optional (V5; blank is stored as `null`, at most 1000 characters). Errors are RFC 9457 `application/problem+json`.
 
 ## Code layout
 

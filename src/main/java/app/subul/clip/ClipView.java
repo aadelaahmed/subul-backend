@@ -4,7 +4,7 @@ package app.subul.clip;
  * A clip as the app shows it. {@code openUrl} is ready to open: the app never builds links itself.
  * {@code opensAtStart} is false when the site has no way to link to a time (e.g. TikTok): the link then
  * opens at the beginning, and the app should not promise "watch from minute X".
- * {@code length} is {@code "short"} or {@code "long"} (see {@link ClipLength}).
+ * {@code length} is {@code "short"}, {@code "medium"} or {@code "long"} (see {@link ClipLength}).
  */
 public record ClipView(
         long id,

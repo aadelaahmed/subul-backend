@@ -18,7 +18,7 @@ class AccountIT extends IntegrationTest {
         long bab = newBab(admin, true);
         long accepted = submit(user, youtube(newVideoId()), bab);
         long waiting = submit(user, youtube(newVideoId()), bab);
-        Res accept = post("/api/v1/admin/submissions/" + accepted + "/accept", Map.of("title", "Kept clip"), admin);
+        Res accept = post("/api/v1/admin/submissions/" + accepted + "/accept", Map.of("title", "Kept clip", "length", "long"), admin);
         assertThat(accept.status()).isEqualTo(200);
         long clipId = ((Number) accept.get("clipId")).longValue();
         long userId = ((Number) get("/api/v1/me", user).get("id")).longValue();

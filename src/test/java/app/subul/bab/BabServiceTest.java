@@ -27,7 +27,7 @@ class BabServiceTest {
 
     @BeforeEach
     void babOneHasThreeClips() {
-        when(babs.findById(1)).thenReturn(Optional.of(new BabRepository.BabRow(1, "tawba", "التوبة", null, 1, true, 3, 1)));
+        when(babs.findById(1)).thenReturn(Optional.of(new BabRepository.BabRow(1, "tawba", "التوبة", null, 1, true, 3, 1, 1)));
         when(babs.findById(2)).thenReturn(Optional.empty());
         when(clips.clipIdsInBab(1)).thenReturn(List.of(10L, 11L, 12L));
     }

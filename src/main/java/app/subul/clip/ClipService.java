@@ -19,16 +19,18 @@ public class ClipService {
     private final ClipRepository clips;
     private final BabRepository babs;
     private final VideoService videos;
+    private final ClipLengths lengths;
 
-    public ClipService(ClipRepository clips, BabRepository babs, VideoService videos) {
+    public ClipService(ClipRepository clips, BabRepository babs, VideoService videos, ClipLengths lengths) {
         this.clips = clips;
         this.babs = babs;
         this.videos = videos;
+        this.lengths = lengths;
     }
 
     /**
      * What an admin fills in for a clip. Times are whole seconds from the start of the video.
-     * {@code length} is "short" or "long"; null means guess it (create) or keep it (update).
+     * {@code length} is "short", "medium" or "long" when the admin picks it, null to compute it.
      */
     public record ClipFields(int startSec, Integer endSec, String title, String summary, String length,
                              boolean published, List<Long> babIds) {
@@ -38,14 +40,26 @@ public class ClipService {
     public record AdminClip(ClipView clip, boolean published, List<Long> babIds) {
     }
 
-    @Transactional
     public AdminClip create(VideoRow video, ClipFields f, Long createdBy) {
+        return create(video, f, createdBy, null);
+    }
+
+    /**
+     * @param sentUrl the link as a person sent it, if any: a Shorts link becomes a plain watch link in
+     *                {@code video.url()}, so it is looked at too
+     */
+    @Transactional
+    public AdminClip create(VideoRow video, ClipFields f, Long createdBy, String sentUrl) {
         Set<Long> babIds = validate(video, f);
-        String length = f.length() != null
-                ? f.length()
-                : ClipLength.guess(video.url(), f.startSec(), f.endSec(), video.durationSec());
+        String picked = ClipLength.parse(f.length(), "length");
+        String computed = lengths.compute(video.durationSec(), f.startSec(), f.endSec(), sentUrl, video.url());
+        String length = picked != null ? picked : computed;
+        if (length == null) {
+            throw ApiException.badRequest("length",
+                    "We can't tell how long this clip is (no end time, and the site gives no length): choose short, medium or long");
+        }
         long id = clips.insert(video.id(), f.startSec(), f.endSec(), f.title().strip(), blankToNull(f.summary()),
-                length, f.published(), createdBy);
+                length, picked != null && !picked.equals(computed), f.published(), createdBy);
         for (long babId : babIds) {
             clips.appendToBab(id, babId);
         }
@@ -57,8 +71,19 @@ public class ClipService {
         ClipRepository.Ranked existing = clips.findById(id).orElseThrow(() -> ApiException.notFound("Clip " + id));
         VideoRow video = videos.get(existing.clip().video().id());
         Set<Long> babIds = validate(video, f);
-        String length = f.length() != null ? f.length() : existing.clip().length();
-        clips.update(id, f.startSec(), f.endSec(), f.title().strip(), blankToNull(f.summary()), length,
+        String picked = ClipLength.parse(f.length(), "length");
+        String current = existing.clip().length();
+        String computed = lengths.compute(video.durationSec(), f.startSec(), f.endSec(), video.url());
+        String length = current;
+        boolean manual = existing.lengthManual();
+        if (picked != null && !picked.equals(current)) {
+            // The admin changed it: theirs from now on (unless they picked what the times give anyway).
+            length = picked;
+            manual = !picked.equals(computed);
+        } else if (!manual && computed != null) {
+            length = computed;  // follows the times
+        }
+        clips.update(id, f.startSec(), f.endSec(), f.title().strip(), blankToNull(f.summary()), length, manual,
                 f.published());
         clips.unlinkFromOtherBabs(id, babIds);
         for (long babId : babIds) {
@@ -76,13 +101,10 @@ public class ClipService {
         return get(id);
     }
 
-    /** The admin's short/long switch, for fixing one clip without opening the editor. */
+    /** The admin's length switch, for fixing one clip without opening the editor. */
     @Transactional
     public AdminClip setLength(long id, String length) {
-        String value = ClipLength.parse(length, "length");
-        if (value == null) {
-            throw ApiException.badRequest("length", "length must be short or long");
-        }
+        String value = ClipLength.require(length, "length");
         if (clips.setLength(id, value) == 0) {
             throw ApiException.notFound("Clip " + id);
         }

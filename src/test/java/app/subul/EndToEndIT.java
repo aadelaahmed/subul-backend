@@ -25,7 +25,7 @@ class EndToEndIT extends IntegrationTest {
         // 1. Admin creates a bab (unpublished by default), fills it, then publishes it.
         long bab = post("/api/v1/admin/babs", Map.of("slug", slug, "name", "التوبة"), admin).id();
         assertThat(find(get("/api/v1/babs").list(), "slug", slug)).isNull();
-        Res clip = post("/api/v1/admin/clips", Map.of("url", "https://youtu.be/" + video + "?si=share",
+        Res clip = post("/api/v1/admin/clips", Map.of("length", "long", "url", "https://youtu.be/" + video + "?si=share",
                 "startSec", 2040, "endSec", 3130, "title", "إزاي تسيبها على ربنا", "babIds", List.of(bab)), admin);
         long clipId = ((Number) ((Map) clip.get("clip")).get("id")).longValue();
         put("/api/v1/admin/babs/" + bab, Map.of("slug", slug, "name", "التوبة", "sortOrder", 1, "published", true), admin);

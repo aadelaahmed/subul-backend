@@ -43,7 +43,8 @@ class ClipController {
 
     /**
      * Give exactly one of {@code url} (the video is found or created) or {@code videoId} (an existing video).
-     * startSec defaults to the time in the link (?t=75), else 0; published defaults to true.
+     * startSec defaults to the time in the link (?t=75), else 0; published defaults to true. length is computed
+     * from the times and the video's length; give it to choose by hand (required when it can't be computed).
      */
     record CreateClipRequest(
             @Size(max = 500) String url,
@@ -60,7 +61,8 @@ class ClipController {
 
     /**
      * PUT replaces every field, so they are all required except endSec (null = to the end), summary and
-     * length (null keeps the clip's current length).
+     * length. A length different from the clip's is the admin's pick and is kept from then on; otherwise
+     * it is computed again from the new times.
      */
     record UpdateClipRequest(
             @NotNull @PositiveOrZero Integer startSec,
@@ -72,7 +74,7 @@ class ClipController {
             @NotEmpty List<@NotNull Long> babIds) {
     }
 
-    /** The short/long switch: only {@code length} changes. */
+    /** The length switch: only {@code length} changes. */
     record LengthRequest(@NotNull String length) {
     }
 
@@ -105,6 +107,8 @@ class ClipController {
     @Tag(name = "Admin: clips")
     @Operation(summary = "Add a clip directly, from a link or an existing video")
     ClipService.AdminClip create(@Valid @RequestBody CreateClipRequest r, @AuthenticationPrincipal Jwt jwt) {
+        // Checked first: an unknown value must not leave a new video row behind.
+        String length = ClipLength.parse(r.length(), "length");  // null: computed
         boolean hasUrl = r.url() != null && !r.url().isBlank();
         if (hasUrl == (r.videoId() != null)) {
             throw ApiException.badRequest("url", "Give exactly one of url or videoId");
@@ -114,14 +118,9 @@ class ClipController {
         Integer startInLink = hasUrl ? VideoService.parseOrReject(r.url()).startSec() : null;
         int start = r.startSec() != null ? r.startSec() : (startInLink != null ? startInLink : 0);
         boolean published = r.published() == null || r.published();
-        // Not chosen: guess from the link as pasted, which still says "shorts" (the stored link does not).
-        String length = ClipLength.parse(r.length(), "length");
-        if (length == null) {
-            length = ClipLength.guess(hasUrl ? r.url() : video.url(), start, r.endSec(), video.durationSec());
-        }
         return service.create(video,
                 new ClipService.ClipFields(start, r.endSec(), r.title(), r.summary(), length, published, r.babIds()),
-                CurrentUser.id(jwt));
+                CurrentUser.id(jwt), hasUrl ? r.url() : null);
     }
 
     @PutMapping("/api/v1/admin/clips/{id}")
@@ -142,7 +141,7 @@ class ClipController {
 
     @PutMapping("/api/v1/admin/clips/{id}/length")
     @Tag(name = "Admin: clips")
-    @Operation(summary = "Mark a clip short or long. Nothing else changes.")
+    @Operation(summary = "Mark a clip short, medium or long. Nothing else changes.")
     ClipService.AdminClip setLength(@PathVariable long id, @Valid @RequestBody LengthRequest r) {
         return service.setLength(id, r.length());
     }

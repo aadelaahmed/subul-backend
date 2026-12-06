@@ -199,7 +199,7 @@ public abstract class IntegrationTest {
     }
 
     protected long newClip(String admin, String url, int startSec, long... babIds) {
-        Res r = post("/api/v1/admin/clips", Map.of("url", url, "startSec", startSec, "title", "Clip at " + startSec,
+        Res r = post("/api/v1/admin/clips", Map.of("length", "long", "url", url, "startSec", startSec, "title", "Clip at " + startSec,
                 "babIds", java.util.Arrays.stream(babIds).boxed().toList()), admin);
         if (r.status() != 201) {
             throw new IllegalStateException("create clip failed: " + r);

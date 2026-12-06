@@ -13,14 +13,52 @@ import org.springframework.boot.context.properties.ConfigurationProperties;
  * release. Each user can still switch a reminder off or move it to another time on their phone.
  * <p>
  * {@code days} are ISO day numbers: 1 = Monday ... 7 = Sunday (Dart's {@code DateTime.weekday} uses the
- * same numbers). {@code time} is "HH:mm" in the phone's own time zone.
+ * same numbers). The app shows the week from Saturday to Friday; only the numbering is ISO.
+ * {@code time} is "HH:mm" in the phone's own time zone.
  */
 @ConfigurationProperties("app.reminders")
-public record ReminderProperties(Reminder daily, Reminder suggest) {
+public record ReminderProperties(Reminder daily, Reminder suggest, DailyLengths dailyLengths) {
 
     public ReminderProperties {
         daily = daily == null ? Reminder.off() : daily;
         suggest = suggest == null ? Reminder.off() : suggest;
+        dailyLengths = dailyLengths == null ? DailyLengths.off() : dailyLengths;
+    }
+
+    /**
+     * Which length of clip the daily reminder opens on each day: a medium clip on {@code mediumDays}, a
+     * long one on {@code longDays}, a short one on every other day. Off: any clip of the bab, as before.
+     * Each kind may have its own notification text; a missing one uses the daily reminder's body.
+     * A separate block (not inside {@code daily}) so app versions that predate it read the same JSON.
+     */
+    public record DailyLengths(boolean enabled, List<Integer> mediumDays, List<Integer> longDays,
+                               String shortBody, String mediumBody, String longBody) {
+
+        public DailyLengths {
+            mediumDays = days(mediumDays, "medium");
+            longDays = days(longDays, "long");
+            for (Integer d : mediumDays) {
+                if (longDays.contains(d)) {
+                    throw new IllegalArgumentException("Day " + d + " is both a medium and a long reminder day");
+                }
+            }
+            shortBody = Reminder.clean(shortBody);
+            mediumBody = Reminder.clean(mediumBody);
+            longBody = Reminder.clean(longBody);
+        }
+
+        static DailyLengths off() {
+            return new DailyLengths(false, null, null, null, null, null);
+        }
+
+        private static List<Integer> days(List<Integer> days, String kind) {
+            TreeSet<Integer> unique = new TreeSet<>(days == null ? List.of() : days);
+            if (!unique.isEmpty() && (unique.first() < 1 || unique.last() > 7)) {
+                throw new IllegalArgumentException(
+                        "Reminder " + kind + " days must be 1 (Monday) to 7 (Sunday), got " + days);
+            }
+            return List.copyOf(unique);
+        }
     }
 
     /**
@@ -53,7 +91,7 @@ public record ReminderProperties(Reminder daily, Reminder suggest) {
             return new Reminder(false, null, null, null, null, null);
         }
 
-        private static String clean(String s) {
+        static String clean(String s) {
             return s == null || s.isBlank() ? null : s.strip();
         }
     }

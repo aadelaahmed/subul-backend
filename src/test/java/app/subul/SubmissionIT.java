@@ -50,8 +50,6 @@ class SubmissionIT extends IntegrationTest {
         long hidden = newBab(admin, false);
         String url = youtube(newVideoId());
 
-        assertThat(post("/api/v1/submissions", Map.of("url", url, "babId", bab, "reason", "short"), user).status()).isEqualTo(400);
-        assertThat(post("/api/v1/submissions", Map.of("url", url, "babId", bab, "reason", "  ok     .     "), user).status()).isEqualTo(400);
         assertThat(post("/api/v1/submissions", Map.of("url", "not a link", "babId", bab, "reason", REASON), user).status()).isEqualTo(400);
         assertThat(post("/api/v1/submissions", Map.of("url", url, "babId", hidden, "reason", REASON), user).status()).isEqualTo(400);
         assertThat(post("/api/v1/submissions", Map.of("url", url, "babId", 999999999L, "reason", REASON), user).status()).isEqualTo(400);
@@ -63,10 +61,24 @@ class SubmissionIT extends IntegrationTest {
     }
 
     @Test
+    void theReasonIsOptional() {
+        String admin = newAdmin(), user = newUser();
+        long bab = newBab(admin, true);
+        Res none = post("/api/v1/submissions", Map.of("url", youtube(newVideoId()), "babId", bab), user);
+        assertThat(none.status()).isEqualTo(201);
+        assertThat(none.map()).containsEntry("reason", null);
+        Res blank = post("/api/v1/submissions", Map.of("url", youtube(newVideoId()), "babId", bab, "reason", "   "), user);
+        assertThat(blank.status()).isEqualTo(201);
+        assertThat(blank.map()).containsEntry("reason", null);
+        assertThat(post("/api/v1/submissions", Map.of("url", youtube(newVideoId()), "babId", bab, "reason", "short"), user)
+                .map()).containsEntry("reason", "short");
+    }
+
+    @Test
     void validationErrorsNameTheBadField() {
         String admin = newAdmin(), user = newUser();
         long bab = newBab(admin, true);
-        Res res = post("/api/v1/submissions", Map.of("url", youtube(newVideoId()), "babId", bab, "reason", "short"), user);
+        Res res = post("/api/v1/submissions", Map.of("url", youtube(newVideoId()), "babId", bab, "reason", "x".repeat(1001)), user);
         assertThat(res.status()).isEqualTo(400);
         assertThat((Map) res.get("errors")).containsKey("reason");
         assertThat((String) res.get("detail")).startsWith("reason: ");
@@ -204,7 +216,7 @@ class SubmissionIT extends IntegrationTest {
 
         assertThat(clipCount()).isEqualTo(clipsBefore);
         assertThat(statusOf(id)).isEqualTo("pending");
-        assertThat(post(url, Map.of("title", "Now it works"), admin).status()).isEqualTo(200);
+        assertThat(post(url, Map.of("title", "Now it works", "length", "long"), admin).status()).isEqualTo(200);
     }
 
     @Test
@@ -235,7 +247,7 @@ class SubmissionIT extends IntegrationTest {
         String admin = newAdmin();
         long bab = newBab(admin, true);
         long id = submit(newUser(), youtube(newVideoId()), bab);
-        long clip = ((Number) post("/api/v1/admin/submissions/" + id + "/accept", Map.of("title", "T"), admin)
+        long clip = ((Number) post("/api/v1/admin/submissions/" + id + "/accept", Map.of("title", "T", "length", "long"), admin)
                 .get("clipId")).longValue();
 
         assertThat(delete("/api/v1/admin/clips/" + clip, admin).status()).isEqualTo(409);
@@ -285,12 +297,10 @@ class SubmissionIT extends IntegrationTest {
 
         assertFieldError(post("/api/v1/submissions", Map.of("url", "not a link", "babId", bab, "reason", REASON), user), "url");
         assertFieldError(post("/api/v1/submissions", Map.of("url", url, "babId", hidden, "reason", REASON), user), "babId");
-        assertFieldError(post("/api/v1/submissions", Map.of("url", url, "babId", bab, "reason", "  ok     .     "), user),
-                "reason");
         assertFieldError(post("/api/v1/submissions", Map.of("url", url, "babId", bab, "reason", REASON,
                 "startSec", 100, "endSec", 50), user), "endSec");
-        assertFieldError(post("/api/v1/admin/clips", Map.of("url", url, "title", "T", "babIds", List.of()), admin), "babIds");
-        assertFieldError(post("/api/v1/admin/clips", Map.of("url", "nope", "title", "T", "babIds", List.of(bab)), admin), "url");
+        assertFieldError(post("/api/v1/admin/clips", Map.of("length", "long", "url", url, "title", "T", "babIds", List.of()), admin), "babIds");
+        assertFieldError(post("/api/v1/admin/clips", Map.of("length", "long", "url", "nope", "title", "T", "babIds", List.of(bab)), admin), "url");
         assertFieldError(get("/api/v1/me/submissions?cursor=not-a-cursor!!", user), "cursor");
     }
 
@@ -326,7 +336,7 @@ class SubmissionIT extends IntegrationTest {
         assertFieldError(post(accept, Map.of("title", "T", "babIds", List.of(999999999L)), admin), "babIds");
         assertFieldError(post(accept, Map.of("title", "T", "startSec", 50, "endSec", 10), admin), "endSec");
         // None of that touched the suggestion: it can still be accepted.
-        assertThat(post(accept, Map.of("title", "T"), admin).status()).isEqualTo(200);
+        assertThat(post(accept, Map.of("title", "T", "length", "long"), admin).status()).isEqualTo(200);
     }
 
     @Test

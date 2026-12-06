@@ -32,13 +32,13 @@ class BabController {
         this.clips = clips;
     }
 
-    /** {@code shortCount + longCount == clipCount}; the app shows the short/long filter only when both are above 0. */
+    /** {@code shortCount + mediumCount + longCount == clipCount}; the app offers the filter when two kinds have clips. */
     record BabSummary(long id, String slug, String name, String description, int clipCount,
-                      int shortCount, int longCount) {
+                      int shortCount, int mediumCount, int longCount) {
 
         static BabSummary of(BabRow row) {
             return new BabSummary(row.id(), row.slug(), row.name(), row.description(), row.clipCount(),
-                    row.shortCount(), row.clipCount() - row.shortCount());
+                    row.shortCount(), row.mediumCount(), row.clipCount() - row.shortCount() - row.mediumCount());
         }
     }
 
@@ -59,7 +59,7 @@ class BabController {
 
     @GetMapping("/{slug}/clips")
     @Operation(summary = "Clips in a bab, in the admin's order. Pass nextCursor back to get the next page. "
-            + "length=short or length=long lists only those (keep it the same while paging).")
+            + "length=short, medium or long lists only those (keep it the same while paging).")
     BabClips clips(@PathVariable String slug,
                    @RequestParam(required = false) String length,
                    @RequestParam(required = false) String cursor,

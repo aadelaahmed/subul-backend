@@ -7,6 +7,7 @@ import java.util.List;
 
 import org.junit.jupiter.api.Test;
 
+import app.subul.reminder.ReminderProperties.DailyLengths;
 import app.subul.reminder.ReminderProperties.Reminder;
 
 class ReminderPropertiesTest {
@@ -46,8 +47,26 @@ class ReminderPropertiesTest {
 
     @Test
     void missingSectionsAreOff() {
-        ReminderProperties none = new ReminderProperties(null, null);
+        ReminderProperties none = new ReminderProperties(null, null, null);
         assertThat(none.daily().enabled()).isFalse();
         assertThat(none.suggest().enabled()).isFalse();
+        assertThat(none.dailyLengths().enabled()).isFalse();
+        assertThat(none.dailyLengths().mediumDays()).isEmpty();
+    }
+
+    @Test
+    void dailyLengthDaysAreSortedChecked_andCannotOverlap() {
+        DailyLengths week = new DailyLengths(true, List.of(2, 2), List.of(5), " s ", "", null);
+        assertThat(week.mediumDays()).containsExactly(2);
+        assertThat(week.longDays()).containsExactly(5);
+        assertThat(week.shortBody()).isEqualTo("s");
+        assertThat(week.mediumBody()).isNull(); // empty text: the app uses the daily body
+        assertThat(new DailyLengths(true, null, List.of(), null, null, null).mediumDays()).isEmpty();
+        assertThatThrownBy(() -> new DailyLengths(true, List.of(5), List.of(5), null, null, null))
+                .isInstanceOf(IllegalArgumentException.class).hasMessageContaining("both");
+        assertThatThrownBy(() -> new DailyLengths(true, List.of(0), null, null, null, null))
+                .isInstanceOf(IllegalArgumentException.class).hasMessageContaining("medium days");
+        assertThatThrownBy(() -> new DailyLengths(true, null, List.of(8), null, null, null))
+                .isInstanceOf(IllegalArgumentException.class).hasMessageContaining("long days");
     }
 }

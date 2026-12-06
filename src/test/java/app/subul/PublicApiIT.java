@@ -26,6 +26,14 @@ class PublicApiIT extends IntegrationTest {
         Map suggest = (Map) res.get("suggest");
         assertThat((List) suggest.get("days")).containsExactly(2, 5);
         assertThat(suggest.get("time")).isEqualTo("21:00");
+        // Short most days, medium mid-week (Tuesday), long at the end of the week (Friday).
+        Map lengths = (Map) res.get("dailyLengths");
+        assertThat(lengths.get("enabled")).isEqualTo(true);
+        assertThat((List) lengths.get("mediumDays")).containsExactly(2);
+        assertThat((List) lengths.get("longDays")).containsExactly(5);
+        assertThat((String) lengths.get("shortBody")).contains("قصير");
+        assertThat((String) lengths.get("mediumBody")).contains("متوسط");
+        assertThat((String) lengths.get("longBody")).contains("الجمعة");
     }
 
     @Test
@@ -48,7 +56,7 @@ class PublicApiIT extends IntegrationTest {
         assertThat(find(home, "slug", first).get("clipCount")).isEqualTo(1);
         assertThat(find(home, "slug", second).get("clipCount")).isEqualTo(0);
         assertThat(find(home, "slug", first)).containsOnlyKeys("id", "slug", "name", "description", "clipCount",
-                "shortCount", "longCount");
+                "shortCount", "mediumCount", "longCount");
         assertThat(secondId).isPositive();
     }
 

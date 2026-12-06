@@ -26,7 +26,8 @@ item in `qa-contract-audit.md`.
 | `SUBUL_VIDEO_HOSTS` | Leave as in `render.yaml` (six sites) | Set in the blueprint: to change it, edit `render.yaml` and push (a dashboard edit is overwritten on the next blueprint sync) |
 | `SUBUL_API_DOCS_ENABLED` | `false` | `true` publishes every admin endpoint |
 | `SUBUL_CORS_ORIGINS` | Empty (phones need none) | A wrong value only matters for a web version |
-| `SUBUL_DAILY_REMINDER_*`, `SUBUL_SUGGEST_REMINDER_*` | Leave unset to use the defaults (daily 20:00 opening bab `tazkiya`; suggest Tuesday/Friday 21:00), or set the wording you choose | Reminders show the default wording; a bad time or day number stops the server at start with a clear message |
+| `SUBUL_DAILY_REMINDER_*`, `SUBUL_SUGGEST_REMINDER_*`, `SUBUL_DAILY_BY_LENGTH`, `SUBUL_DAILY_MEDIUM_DAYS`, `SUBUL_DAILY_LONG_DAYS`, `SUBUL_DAILY_*_BODY` | Leave unset to use the defaults (daily 20:00 opening bab `tazkiya`: short most days, medium Tuesday, long Friday; suggest Tuesday/Friday 21:00), or set the wording and days you choose | Reminders show the default wording; a bad time or day number stops the server at start with a clear message |
+| `SUBUL_SHORT_UNDER_MINUTES`, `SUBUL_LONG_OVER_MINUTES` | Leave unset for 8 and 45 (under 8 minutes قصير, 8–45 متوسط, over 45 طويل), or set other whole minutes | The app shows the defaults under each choice; a long value below the short one stops the server at start with a clear message. The app picks a change up on its next start |
 | `SPRING_PROFILES_ACTIVE` | **Not set** | `dev` would turn on dev sign-in; the server refuses to start that way with a real database (`DevLoginGuard`) |
 
 - [ ] After deploy: `https://subul-api.onrender.com/actuator/health` says `UP`; `/privacy` and `/delete-account` open on a phone; `/swagger-ui.html` is **not** found.
@@ -104,10 +105,9 @@ For each accepted row:
 - [ ] Open a bab → **اقترح مقطعًا لهذا الباب** → form with that bab chosen.
 - [ ] Paste a YouTube link with `?t=125`: the helper says the start was found (2:05).
 - [ ] Keyboard open on the small phone at the largest font: every field and **أرسل الاقتراح** can be reached by scrolling; nothing hidden behind the keyboard.
-- [ ] Short reason → Arabic message under the reason, nothing sent. A Vimeo link → refused under the link field.
+- [ ] The reason is optional (label «لماذا يناسب هذا الباب؟ (اختياري)»): leave it empty and send → it is accepted. A Vimeo link → refused under the link field.
 - [ ] Send → success message; **اقتراحاتي** shows it as "قيد المراجعة" with the days left.
-- [ ] **نوع المقطع**: a plain YouTube link without an end → nothing picked; sending asks "اختر: مقطع قصير أو فيديو طويل." A `youtube.com/shorts/…` or Reel link → **مقطع قصير** is picked with the reason under it. Pick one yourself, then change the times → your pick stays. **اقتراحاتي** shows the tag.
-- [ ] Small phone, largest font: the two choices stack one above the other; nothing cut.
+- [ ] There is **no length choice** on the form: the server works it out. A YouTube link with **من** 1:00 and **إلى** 3:00 → in **اقتراحاتي** it carries the short tag. A Shorts link → short too. A link with no end time → no tag yet (the admin sets it while reviewing, step 5).
 
 ## 5. Admin (admin account; phone, then tablet or the web build on the laptop)
 
@@ -119,9 +119,13 @@ For each accepted row:
 - [ ] Show/hide one clip: in a bab, turn a clip's switch off → a normal account no longer sees it (pull to refresh or reopen the bab) and the bab's count drops; turn it on → it is back **in the same place**.
 - [ ] From the user side as admin: open a clip → the eye button (top) hides it → grey banner "مخفي عن المستخدمين"; **تراجع** in the snackbar brings it back. Hide it, go back: the clip is faded and marked in the list.
 - [ ] حسابي › **مراجعة الاقتراحات**: the suggestion from step 4 is there; **قبول** with a title → the clip appears in the bab for users; the suggester sees "قُبل". **رفض** with a note → they see the note.
+- [ ] A suggestion with no end time shows **المدة غير معروفة** in the queue. **قبول** → **افتح الرابط** opens the video; set **إلى** → the helper under the choice says «حُسب من الأوقات: …»; accept → the clip has that kind in the bab. Accepting without an end time and without a pick → «لم نعرف مدة هذا المقطع…» under the choice; pick one → it is accepted.
 - [ ] Sources: add one with a channel link, give a clip that source, delete the source → the clip stays, without a source name.
-- [ ] Short/long: in a bab's clip list, tap a clip's **قصير/طويل** tag → it flips, with a snackbar. In the clip editor the choice shows the clip's length; change it and save. Accepting a suggestion shows the sender's choice and can change it.
-- [ ] User side: a bab with both kinds shows **الكل · قصيرة · طويلة** with counts; each chip lists only that kind, in the admin's order; **المقطع التالي** stays inside the chosen kind. A bab with one kind shows no chips. Each card has its tag; the clip screen shows **مقطع قصير** or **فيديو طويل**.
+- [ ] Length is computed, not chosen: **أضف مقطعًا** with a YouTube link from 1:00 to 3:00 → the helper says «يُحسب تلقائيًا: مقطع قصير…» and it saves with nothing picked; a Shorts link says the same. A Facebook link with no end time → «لم نعرف مدة الفيديو بعد…»; saving says «لم نعرف مدة هذا المقطع…» under the choice; pick one → it saves.
+- [ ] An admin's pick sticks: in a bab's clip list, tap a clip's tag → a menu of the three → pick another → snackbar. Open that clip in the editor, change **إلى**, save → the kind you picked stays. A clip nobody picked follows its new times.
+- [ ] Small phone, largest font, in the clip editor and the accept dialog: the three choices and their hints show in full; nothing cut. The hints say أقل من 8 دقائق / من 8 إلى 45 دقيقة / أكثر من 45 دقيقة (or the minutes set on the server; after changing them, restart the app).
+- [ ] Import: each row's kind is computed from its times; **نوع المقاطع التي لا نعرف مدتها (اختياري)** is used only for rows with no end time from sites that don't give the length. Leave it empty with such a row → that row says why it failed; the others are added.
+- [ ] User side: a bab with more than one kind shows **الكل** and a chip for each kind it has (قصيرة · متوسطة · طويلة) with counts; each chip lists only that kind, in the admin's order; **المقطع التالي** stays inside it. A bab with one kind shows no chips. Each card has its tag; the clip screen names the kind.
 - [ ] Import (laptop web build is easiest): copy 3 rows from Google Sheets (one with an unknown bab) → preview says 2 ready, 1 with a problem → import → the 2 clips are in their abwab.
 
 ## 6. Device conditions
@@ -139,16 +143,18 @@ For each accepted row:
 
 ## 7. Reminders (Android 13+ phone; also one Android 12 or older if you have it)
 
-Create and publish a bab with the address `tazkiya` (تزكية النفس) with 2–3 clips first: the daily reminder opens its clips. Run this on the **release** build from Play internal or closed testing (code shrinking is on there), not only on a debug build.
+Create and publish a bab with the address `tazkiya` (تزكية النفس) with clips of each kind first: at least two **قصير**, one **متوسط** and one **طويل**. The daily reminder opens a short clip most days, a medium one on Tuesday and a long one on Friday (the week runs Saturday to Friday). Run this on the **release** build from Play internal or closed testing (code shrinking is on there), not only on a debug build.
 
-- [ ] Fresh install: the home screen shows **نذكّرك بمقطع كل يوم؟** (no system dialog before it). **ليس الآن** → the card goes and never comes back after restarting the app.
-- [ ] Reinstall (or clear data), tap **نعم، ذكّرني** → Android asks to allow notifications → allow.
-- [ ] Bell (top of home) → **التذكيرات**: both on, "كل يوم · 8:00 م" and "الثلاثاء والجمعة · 9:00 م". Set **مقطع اليوم** to 2 minutes from now, close the app (swipe it away) → the notification arrives with the small arch icon. It is scheduled "inexact" on purpose: usually within a minute or two, up to about 15 minutes late when the phone is idle.
-- [ ] Tap it → the app opens on the first clip of تزكية النفس. Do it again (next day, or set the time again) → the next clip, not the same one.
+- [ ] Fresh install, first open: Android's **Allow notifications** dialog appears right away, with no card before it → allow. The home screen shows no reminder card.
+- [ ] Bell (top of home) → **التذكيرات**: both on. Daily: "مقطع متوسط يوم الثلاثاء، ومقطع طويل يوم الجمعة، ومقطع قصير في باقي الأيام." and "كل يوم · 8:00 م"; suggest: "الثلاثاء والجمعة · 9:00 م". Set **مقطع اليوم** to 2 minutes from now, close the app (swipe it away) → the notification arrives with the small arch icon and today's text (short, medium on Tuesday, long on Friday). It is scheduled "inexact" on purpose: usually within a minute or two, up to about 15 minutes late when the phone is idle.
+- [ ] Tap it → the app opens on a clip of today's kind from تزكية النفس. Do it again on a day of the same kind (or set the time again) → the next clip of that kind, not the same one.
+- [ ] Optional: with `SUBUL_DAILY_MEDIUM_DAYS` set to today's ISO day number on the server (6 = Saturday … 5 = Friday), restart the app, set the time 2 minutes ahead → the medium text, and the tap opens a medium clip. With no medium clip in the bab → it opens a clip of any kind instead.
 - [ ] Set the suggest reminder to 2 minutes from now → tap it → the suggest form (sign-in first if signed out).
 - [ ] Restart the phone, wait for a reminder time → it still arrives.
 - [ ] Turn **مقطع اليوم** off → no daily reminder any more.
-- [ ] Fresh install, **نعم، ذكّرني**, then **Don't allow** in Android's dialog → the reminders screen says notifications are blocked.
+- [ ] Fresh install, **Don't allow** in Android's first-open dialog → the home screen shows **نذكّرك بمقطع كل يوم؟**. **نعم، ذكّرني** → Android asks again → allow → the card goes.
+- [ ] Fresh install, **Don't allow** twice (first open, then **نعم، ذكّرني**) → the card says **الإشعارات مقفلة لسُبُل** and where to switch them on; **حسنًا** hides it for good. The reminders screen shows the blocked banner.
+- [ ] Fresh install, **Don't allow**, then **ليس الآن** on the card → the card goes and never comes back after restarting the app; in **التذكيرات** both are off.
 - [ ] With reminders on and allowed, switch Subul's notifications off in the phone's settings, come back to the app → the reminders screen shows the blocked banner. Switch them on again, come back → the banner is gone.
 - [ ] Unpublish the tazkiya bab, tap a daily reminder → "باب مقطع اليوم غير متاح الآن." and the home screen; no crash.
 - [ ] Admin: send a suggestion from another account, then open the app as admin (or bring it back to the front) → a number on **حسابي** and on **مراجعة الاقتراحات**; review it → the number goes down.

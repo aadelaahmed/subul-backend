@@ -171,7 +171,7 @@ class AdminApiIT extends IntegrationTest {
         long bab = newBab(admin, true);
         String video = newVideoId();
 
-        Res fromLink = post("/api/v1/admin/clips", Map.of("url", youtube(video), "title", "  أول مقطع ",
+        Res fromLink = post("/api/v1/admin/clips", Map.of("length", "long", "url", youtube(video), "title", "  أول مقطع ",
                 "babIds", List.of(bab)), admin);
         assertThat(fromLink.status()).isEqualTo(201);
         Map clip = (Map) fromLink.get("clip");
@@ -181,16 +181,16 @@ class AdminApiIT extends IntegrationTest {
         assertThat((List) fromLink.get("babIds")).containsExactly((int) bab);
 
         long videoId = ((Number) ((Map) clip.get("video")).get("id")).longValue();
-        Res fromVideo = post("/api/v1/admin/clips", Map.of("videoId", videoId, "startSec", 120, "endSec", 240,
+        Res fromVideo = post("/api/v1/admin/clips", Map.of("length", "long", "videoId", videoId, "startSec", 120, "endSec", 240,
                 "title", "Second", "published", false, "babIds", List.of(bab)), admin);
         assertThat(fromVideo.status()).isEqualTo(201);
         assertThat(fromVideo.get("published")).isEqualTo(false);
 
         // A time in the link is the start, unless startSec says otherwise.
-        Res timed = post("/api/v1/admin/clips", Map.of("url", youtube(newVideoId()) + "&t=75", "title", "Timed",
+        Res timed = post("/api/v1/admin/clips", Map.of("length", "long", "url", youtube(newVideoId()) + "&t=75", "title", "Timed",
                 "babIds", List.of(bab)), admin);
         assertThat(((Map) timed.get("clip")).get("startSec")).isEqualTo(75);
-        Res overridden = post("/api/v1/admin/clips", Map.of("url", youtube(newVideoId()) + "&t=75", "startSec", 5,
+        Res overridden = post("/api/v1/admin/clips", Map.of("length", "long", "url", youtube(newVideoId()) + "&t=75", "startSec", 5,
                 "title", "Overridden", "babIds", List.of(bab)), admin);
         assertThat(((Map) overridden.get("clip")).get("startSec")).isEqualTo(5);
     }
@@ -200,7 +200,7 @@ class AdminApiIT extends IntegrationTest {
         String admin = newAdmin();
         long bab = newBab(admin, true);
         String url = youtube(newVideoId());
-        Map<String, Object> ok = Map.of("url", url, "title", "T", "babIds", List.of(bab));
+        Map<String, Object> ok = Map.of("url", url, "title", "T", "length", "long", "babIds", List.of(bab));
 
         assertThat(post("/api/v1/admin/clips", with(ok, "videoId", 1), admin).status()).isEqualTo(400);   // both
         assertThat(post("/api/v1/admin/clips", without(ok, "url"), admin).status()).isEqualTo(400);       // neither
@@ -344,9 +344,9 @@ class AdminApiIT extends IntegrationTest {
         assertFieldError(post("/api/v1/admin/videos/resolve", Map.of("url", video, "sourceId", 999999999L), admin),
                 "sourceId");
         assertFieldError(post("/api/v1/admin/videos/resolve", Map.of("url", "not a link"), admin), "url");
-        assertFieldError(post("/api/v1/admin/clips", Map.of("url", video, "videoId", 1, "title", "T",
+        assertFieldError(post("/api/v1/admin/clips", Map.of("length", "long", "url", video, "videoId", 1, "title", "T",
                 "babIds", List.of(bab)), admin), "url");
-        assertFieldError(post("/api/v1/admin/clips", Map.of("url", video, "title", " ", "babIds", List.of(bab)), admin),
+        assertFieldError(post("/api/v1/admin/clips", Map.of("length", "long", "url", video, "title", " ", "babIds", List.of(bab)), admin),
                 "title");
         assertFieldError(post("/api/v1/admin/babs", Map.of("slug", "Not A Slug", "name", "X"), admin), "slug");
         // A conflict is about existing data, not a field: 409 without an errors map.

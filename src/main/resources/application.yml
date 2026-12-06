@@ -13,6 +13,11 @@ spring:
     password: ${SUBUL_DB_PASSWORD:subul}
   flyway:
     locations: classpath:db/migration
+    # Values the SQL migrations read as ${name}. V3 labels the clips that existed before the length
+    # flag with the app.clip-lengths minutes below.
+    placeholders:
+      "[shortUnderMinutes]": ${app.clip-lengths.short-under-minutes}
+      "[longOverMinutes]": ${app.clip-lengths.long-over-minutes}
   mvc:
     problemdetails:
       enabled: true
@@ -62,14 +67,15 @@ app:
   reminders:
     # Notifications the app schedules on the phone (GET /api/v1/reminders). Change the wording here or
     # with the env vars; the app picks it up on its next start, no new release needed.
-    # days: 1 = Monday ... 7 = Sunday. time: HH:mm on the phone's clock. Users can turn each one off
-    # or move it in حسابي.
+    # The week runs Saturday to Friday, but days are ISO numbers: 6 = Saturday, 7 = Sunday,
+    # 1 = Monday, 2 = Tuesday, 3 = Wednesday, 4 = Thursday, 5 = Friday.
+    # time: HH:mm on the phone's clock. Users can turn each one off or move it in حسابي.
     daily:
       enabled: ${SUBUL_DAILY_REMINDER_ENABLED:true}
       title: ${SUBUL_DAILY_REMINDER_TITLE:دقيقة لقلبك}
       body: ${SUBUL_DAILY_REMINDER_BODY:مقطع اليوم من باب تزكية النفس في انتظارك}
       time: ${SUBUL_DAILY_REMINDER_TIME:20:00}
-      days: ${SUBUL_DAILY_REMINDER_DAYS:1,2,3,4,5,6,7}
+      days: ${SUBUL_DAILY_REMINDER_DAYS:6,7,1,2,3,4,5}
       # Tapping it opens the next clip of this bab.
       bab-slug: ${SUBUL_DAILY_REMINDER_BAB:tazkiya}
     suggest:
@@ -79,6 +85,22 @@ app:
       time: ${SUBUL_SUGGEST_REMINDER_TIME:21:00}
       # Tuesday and Friday.
       days: ${SUBUL_SUGGEST_REMINDER_DAYS:2,5}
+    daily-lengths:
+      # Which clip the daily reminder opens: medium on medium-days (mid-week), long on long-days (the
+      # end of the week), short on every other day. A day can't be in both lists. With enabled false the
+      # daily reminder opens any clip of the bab. Each kind has its own text; empty uses daily.body.
+      enabled: ${SUBUL_DAILY_BY_LENGTH:true}
+      medium-days: ${SUBUL_DAILY_MEDIUM_DAYS:2}
+      long-days: ${SUBUL_DAILY_LONG_DAYS:5}
+      short-body: "${SUBUL_DAILY_SHORT_BODY:مقطع قصير لليوم من باب تزكية النفس في انتظارك}"
+      medium-body: "${SUBUL_DAILY_MEDIUM_BODY:منتصف الأسبوع: مقطع متوسط من باب تزكية النفس في انتظارك}"
+      long-body: "${SUBUL_DAILY_LONG_BODY:يوم الجمعة: مقطع طويل من باب تزكية النفس تختم به أسبوعك}"
+  clip-lengths:
+    # In minutes: under short-under-minutes is قصير, over long-over-minutes is طويل, between (both
+    # included) is متوسط. The app shows them under each choice (GET /api/v1/clip-lengths) and picks a
+    # change up on its next start; nothing on the server sorts clips by them, people choose.
+    short-under-minutes: ${SUBUL_SHORT_UNDER_MINUTES:8}
+    long-over-minutes: ${SUBUL_LONG_OVER_MINUTES:45}
   submissions:
     review-window: 7d
     max-per-day: 20

@@ -29,17 +29,22 @@ class ClipServiceTest {
     final ClipRepository clips = mock(ClipRepository.class);
     final BabRepository babs = mock(BabRepository.class);
     final VideoService videos = mock(VideoService.class);
-    final ClipService service = new ClipService(clips, babs, videos);
+    final ClipService service = new ClipService(clips, babs, videos, new ClipLengths(new ClipLengthProperties(8, 45)));
 
     /** A 10-minute video. */
     static final VideoRow VIDEO = new VideoRow(3, "youtube", "dQw4w9WgXcQ", "u", "T", null, 600, null, null, null);
     static final VideoRow NO_DURATION = new VideoRow(4, "other", "x", "u", null, null, null, null, null, null);
 
     static ClipRepository.Ranked ranked(long id) {
-        return new ClipRepository.Ranked(new ClipView(id, "Title", null, 0, null, "u", true, "long",
-                new ClipView.VideoInfo(3, "youtube", "T", null, 600, null), null), 1, true);
+        return ranked(id, "long", false);
     }
 
+    static ClipRepository.Ranked ranked(long id, String length, boolean manual) {
+        return new ClipRepository.Ranked(new ClipView(id, "Title", null, 0, null, "u", true, length,
+                new ClipView.VideoInfo(3, "youtube", "T", null, 600, null), null), 1, true, manual);
+    }
+
+    /** Length left to the server. */
     static ClipFields fields(int start, Integer end, String title, List<Long> babIds) {
         return new ClipFields(start, end, title, null, null, true, babIds);
     }
@@ -50,7 +55,8 @@ class ClipServiceTest {
             var ids = (java.util.Collection<?>) inv.getArgument(0);
             return (int) ids.stream().filter(id -> Set.of(1L, 2L).contains(id)).count();
         });
-        when(clips.insert(anyLong(), eq(0), eq(null), eq("Title"), eq(null), eq("long"), eq(true), eq(9L))).thenReturn(5L);
+        // The whole 10-minute video: medium.
+        when(clips.insert(anyLong(), eq(0), eq(null), eq("Title"), eq(null), eq("medium"), eq(false), eq(true), eq(9L))).thenReturn(5L);
         when(clips.findById(5)).thenReturn(Optional.of(ranked(5)));
         when(clips.babIdsOf(5)).thenReturn(List.of(1L, 2L));
     }
@@ -80,14 +86,15 @@ class ClipServiceTest {
 
     @Test
     void anyLengthIsFineWhenTheDurationIsUnknown() {
-        when(clips.insert(anyLong(), eq(5000), eq(9000), eq("Title"), eq(null), eq("long"), eq(true), eq(9L))).thenReturn(5L);
+        // 4000 seconds from the end time: long, computed.
+        when(clips.insert(anyLong(), eq(5000), eq(9000), eq("Title"), eq(null), eq("long"), eq(false), eq(true), eq(9L))).thenReturn(5L);
         service.create(NO_DURATION, fields(5000, 9000, "Title", List.of(1L)), 9L);
         verify(clips).appendToBab(5, 1);
     }
 
     @Test
     void endingExactlyAtTheEndIsFine() {
-        when(clips.insert(anyLong(), eq(0), eq(600), eq("Title"), eq(null), eq("long"), eq(true), eq(9L))).thenReturn(5L);
+        when(clips.insert(anyLong(), eq(0), eq(600), eq("Title"), eq(null), eq("medium"), eq(false), eq(true), eq(9L))).thenReturn(5L);
         service.create(VIDEO, fields(0, 600, "Title", List.of(1L)), 9L);
         verify(clips).appendToBab(5, 1);
     }
@@ -108,7 +115,7 @@ class ClipServiceTest {
 
         service.update(5, new ClipFields(10, 20, "New", "s", null, false, List.of(2L)));
 
-        verify(clips).update(5, 10, 20, "New", "s", "long", false);
+        verify(clips).update(5, 10, 20, "New", "s", "short", false, false);  // 10 seconds now: short
         verify(clips).unlinkFromOtherBabs(eq(5L), eq(Set.of(2L)));
         verify(clips).appendToBab(5, 2);
     }
@@ -131,43 +138,74 @@ class ClipServiceTest {
         verify(clips).setPublished(5, false);
         verify(clips, never()).update(anyLong(), org.mockito.ArgumentMatchers.anyInt(), org.mockito.ArgumentMatchers.any(),
                 org.mockito.ArgumentMatchers.any(), org.mockito.ArgumentMatchers.any(), org.mockito.ArgumentMatchers.any(),
-                org.mockito.ArgumentMatchers.anyBoolean());
+                org.mockito.ArgumentMatchers.anyBoolean(), org.mockito.ArgumentMatchers.anyBoolean());
         verify(clips, never()).unlinkFromOtherBabs(anyLong(), anyCollection());
         assertThat(hidden.clip().id()).isEqualTo(5);
         assertApiError(() -> service.setPublished(404, true), HttpStatus.NOT_FOUND);
     }
 
     @Test
-    void anUnchosenLengthIsGuessedFromTheTimes() {
-        when(clips.insert(anyLong(), eq(0), eq(120), eq("Title"), eq(null), eq("short"), eq(true), eq(9L))).thenReturn(5L);
+    void aNewClipsLengthIsComputed_orTheAdminsPick() {
+        // 2 minutes: short, computed.
+        when(clips.insert(anyLong(), eq(0), eq(120), eq("Title"), eq(null), eq("short"), eq(false), eq(true), eq(9L))).thenReturn(5L);
         service.create(VIDEO, fields(0, 120, "Title", List.of(1L)), 9L);
         verify(clips).appendToBab(5, 1);
-    }
-
-    @Test
-    void aChosenLengthIsKeptAndABadOneRefused() {
-        when(clips.insert(anyLong(), eq(0), eq(120), eq("Title"), eq(null), eq("long"), eq(true), eq(9L))).thenReturn(5L);
+        // The admin picked medium for 20 minutes: what the times give, so not marked as theirs.
+        when(clips.insert(anyLong(), eq(0), eq(1200), eq("Title"), eq(null), eq("medium"), eq(false), eq(true), eq(9L))).thenReturn(6L);
+        when(clips.findById(6)).thenReturn(Optional.of(ranked(6)));
+        service.create(NO_DURATION, new ClipFields(0, 1200, "Title", null, "medium", true, List.of(1L)), 9L);
+        verify(clips).appendToBab(6, 1);
+        // Long for 2 minutes: the admin's own call, kept and marked.
+        when(clips.insert(anyLong(), eq(0), eq(120), eq("Title"), eq(null), eq("long"), eq(true), eq(true), eq(9L))).thenReturn(7L);
+        when(clips.findById(7)).thenReturn(Optional.of(ranked(7)));
         service.create(VIDEO, new ClipFields(0, 120, "Title", null, "long", true, List.of(1L)), 9L);
-        verify(clips).appendToBab(5, 1);
-
-        assertApiError(() -> service.create(VIDEO, new ClipFields(0, 120, "Title", null, "medium", true, List.of(1L)), 9L),
-                HttpStatus.BAD_REQUEST);
+        verify(clips).appendToBab(7, 1);
     }
 
     @Test
-    void updateCanChangeTheLength() {
+    void aShortsLinkIsShortWhateverTheTimes() {
+        when(clips.insert(anyLong(), eq(0), eq(null), eq("Title"), eq(null), eq("short"), eq(false), eq(true), eq(9L))).thenReturn(8L);
+        when(clips.findById(8)).thenReturn(Optional.of(ranked(8)));
+        service.create(VIDEO, fields(0, null, "Title", List.of(1L)), 9L, "https://www.youtube.com/shorts/dQw4w9WgXcQ");
+        verify(clips).appendToBab(8, 1);
+    }
+
+    @Test
+    void anUnknownLengthMustBePicked_andABadValueIsRefused() {
+        assertApiError(() -> service.create(NO_DURATION, fields(0, null, "Title", List.of(1L)), 9L), HttpStatus.BAD_REQUEST);
+        assertApiError(() -> service.create(VIDEO, new ClipFields(0, 120, "Title", null, "tiny", true, List.of(1L)), 9L),
+                HttpStatus.BAD_REQUEST);
+        verify(clips, never()).insert(anyLong(), org.mockito.ArgumentMatchers.anyInt(), org.mockito.ArgumentMatchers.any(), org.mockito.ArgumentMatchers.any(), org.mockito.ArgumentMatchers.any(), org.mockito.ArgumentMatchers.any(),
+                org.mockito.ArgumentMatchers.anyBoolean(), org.mockito.ArgumentMatchers.anyBoolean(), org.mockito.ArgumentMatchers.any());
+    }
+
+    @Test
+    void updateCanChangeTheLength_andTheAdminsPickSticks() {
         when(videos.get(3)).thenReturn(VIDEO);
         service.update(5, new ClipFields(0, 600, "T", null, "short", true, List.of(1L)));
-        verify(clips).update(5, 0, 600, "T", null, "short", true);
+        verify(clips).update(5, 0, 600, "T", null, "short", true, true);
+
+        // Picked by hand earlier: new times keep it.
+        when(clips.findById(5)).thenReturn(Optional.of(ranked(5, "short", true)));
+        service.update(5, new ClipFields(60, 600, "T", null, "short", true, List.of(1L)));
+        verify(clips).update(5, 60, 600, "T", null, "short", true, true);
     }
 
     @Test
-    void theShortLongSwitchChangesOnlyTheLength() {
-        when(clips.setLength(5, "short")).thenReturn(1);
+    void sendingTheCurrentLengthBackStillFollowsTheTimes() {
+        when(videos.get(3)).thenReturn(VIDEO);
+        when(clips.findById(5)).thenReturn(Optional.of(ranked(5, "medium", false)));
+        service.update(5, new ClipFields(0, 60, "T", null, "medium", true, List.of(1L)));
+        verify(clips).update(5, 0, 60, "T", null, "short", false, true);
+    }
 
-        assertThat(service.setLength(5, "short").clip().id()).isEqualTo(5);
-        verify(clips).setLength(5, "short");
-        assertApiError(() -> service.setLength(5, "medium"), HttpStatus.BAD_REQUEST);
+    @Test
+    void theLengthSwitchChangesOnlyTheLength() {
+        when(clips.setLength(5, "medium")).thenReturn(1);
+
+        assertThat(service.setLength(5, "medium").clip().id()).isEqualTo(5);
+        verify(clips).setLength(5, "medium");
+        assertApiError(() -> service.setLength(5, "tiny"), HttpStatus.BAD_REQUEST);
         assertApiError(() -> service.setLength(5, null), HttpStatus.BAD_REQUEST);
         assertApiError(() -> service.setLength(404, "long"), HttpStatus.NOT_FOUND);
     }

@@ -40,9 +40,7 @@ class SubmissionController {
             @NotNull Long babId,
             @PositiveOrZero Integer startSec,
             @Positive Integer endSec,
-            String length,
-            @NotBlank @Size(min = 10, max = 1000, message = "Tell us in a sentence or two why this clip fits the bab")
-            String reason) {
+            @Size(max = 1000) String reason) {  // optional: why it fits the bab
     }
 
     /** What a user sees about their own suggestion. No reviewer identity. */
@@ -72,8 +70,7 @@ class SubmissionController {
     @Operation(summary = "Suggest a clip for a bab. It waits for review for a week.")
     MySubmission submit(@Valid @RequestBody SubmitRequest r, @AuthenticationPrincipal Jwt jwt) {
         return MySubmission.of(service.submit(CurrentUser.id(jwt),
-                new SubmissionService.NewSubmission(r.url(), r.babId(), r.startSec(), r.endSec(), r.length(),
-                        r.reason())));
+                new SubmissionService.NewSubmission(r.url(), r.babId(), r.startSec(), r.endSec(), r.reason())));
     }
 
     @GetMapping("/api/v1/me/submissions")

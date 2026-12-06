@@ -34,7 +34,9 @@ Content-Type: application/json
 
 { "slug": "tawba", "name": "التوبة", "description": "للي وقع في ذنب وعايز يرجع لربنا", "sortOrder": 1, "published": true }
 
-### 5. Add a clip to it (34:00 to 52:10)
+### 5. Add a clip to it (34:00 to 52:10). No "length": 18 minutes is computed as "medium".
+### Send "length": "short" | "medium" | "long" only to pick by hand (needed when there is no end time
+### and the site doesn't tell us the video's length: 400 with errors.length).
 POST {{base}}/admin/clips
 Authorization: Bearer {{admin}}
 Content-Type: application/json
@@ -45,7 +47,6 @@ Content-Type: application/json
   "endSec": 3130,
   "title": "الرجوع لربنا بعد الذنب",
   "summary": "مثال للتجربة",
-  "length": "long",
   "babIds": [1]
 }
 
@@ -58,12 +59,19 @@ GET {{base}}/babs/tawba/clips?limit=20
 ### 7b. Only the short clips (length=short or length=long)
 GET {{base}}/babs/tawba/clips?length=short&limit=20
 
-### 8. User suggests a clip
+### 8. User suggests a clip: start 1:30 from the link, end 6:40 typed → "length": "short" (computed, never sent)
 POST {{base}}/submissions
 Authorization: Bearer {{user}}
 Content-Type: application/json
 
-{ "url": "https://www.youtube.com/watch?v=dQw4w9WgXcQ&t=90", "babId": 1, "length": "long", "reason": "بيشرح التوبة بطريقة قريبة للشباب" }
+{ "url": "https://www.youtube.com/watch?v=dQw4w9WgXcQ&t=90", "babId": 1, "endSec": 400, "reason": "بيشرح التوبة بطريقة قريبة للشباب" }
+
+### 8b. The reason is optional. No end time → "length": null until the admin sets one (see 10a)
+POST {{base}}/submissions
+Authorization: Bearer {{user}}
+Content-Type: application/json
+
+{ "url": "https://youtu.be/subulDemo01", "babId": 1 }
 
 ### 9. Admin review queue
 GET {{base}}/admin/submissions
@@ -75,6 +83,14 @@ Authorization: Bearer {{admin}}
 Content-Type: application/json
 
 { "existingClipId": 1, "note": "جزاك الله خيرا" }
+
+### 10a. Accept suggestion 2 as a new clip. The admin opened the link and set the end time (0:00 to 25:00):
+### the length is computed from these final times → "medium". Add "length" only to pick by hand.
+POST {{base}}/admin/submissions/2/accept
+Authorization: Bearer {{admin}}
+Content-Type: application/json
+
+{ "title": "مثال: مقطع مقبول", "startSec": 0, "endSec": 1500, "note": "جزاك الله خيرا" }
 
 ### 10b. Mark clip 1 as short (only the length changes)
 PUT {{base}}/admin/clips/1/length
