@@ -36,12 +36,12 @@ class ClipServiceTest {
     static final VideoRow NO_DURATION = new VideoRow(4, "other", "x", "u", null, null, null, null, null, null);
 
     static ClipRepository.Ranked ranked(long id) {
-        return new ClipRepository.Ranked(new ClipView(id, "Title", null, 0, null, "u", true,
+        return new ClipRepository.Ranked(new ClipView(id, "Title", null, 0, null, "u", true, "long",
                 new ClipView.VideoInfo(3, "youtube", "T", null, 600, null), null), 1, true);
     }
 
     static ClipFields fields(int start, Integer end, String title, List<Long> babIds) {
-        return new ClipFields(start, end, title, null, true, babIds);
+        return new ClipFields(start, end, title, null, null, true, babIds);
     }
 
     @BeforeEach
@@ -50,7 +50,7 @@ class ClipServiceTest {
             var ids = (java.util.Collection<?>) inv.getArgument(0);
             return (int) ids.stream().filter(id -> Set.of(1L, 2L).contains(id)).count();
         });
-        when(clips.insert(anyLong(), eq(0), eq(null), eq("Title"), eq(null), eq(true), eq(9L))).thenReturn(5L);
+        when(clips.insert(anyLong(), eq(0), eq(null), eq("Title"), eq(null), eq("long"), eq(true), eq(9L))).thenReturn(5L);
         when(clips.findById(5)).thenReturn(Optional.of(ranked(5)));
         when(clips.babIdsOf(5)).thenReturn(List.of(1L, 2L));
     }
@@ -80,14 +80,14 @@ class ClipServiceTest {
 
     @Test
     void anyLengthIsFineWhenTheDurationIsUnknown() {
-        when(clips.insert(anyLong(), eq(5000), eq(9000), eq("Title"), eq(null), eq(true), eq(9L))).thenReturn(5L);
+        when(clips.insert(anyLong(), eq(5000), eq(9000), eq("Title"), eq(null), eq("long"), eq(true), eq(9L))).thenReturn(5L);
         service.create(NO_DURATION, fields(5000, 9000, "Title", List.of(1L)), 9L);
         verify(clips).appendToBab(5, 1);
     }
 
     @Test
     void endingExactlyAtTheEndIsFine() {
-        when(clips.insert(anyLong(), eq(0), eq(600), eq("Title"), eq(null), eq(true), eq(9L))).thenReturn(5L);
+        when(clips.insert(anyLong(), eq(0), eq(600), eq("Title"), eq(null), eq("long"), eq(true), eq(9L))).thenReturn(5L);
         service.create(VIDEO, fields(0, 600, "Title", List.of(1L)), 9L);
         verify(clips).appendToBab(5, 1);
     }
@@ -106,9 +106,9 @@ class ClipServiceTest {
         when(clips.findById(5)).thenReturn(Optional.of(ranked(5)));
         when(videos.get(3)).thenReturn(VIDEO);
 
-        service.update(5, new ClipFields(10, 20, "New", "s", false, List.of(2L)));
+        service.update(5, new ClipFields(10, 20, "New", "s", null, false, List.of(2L)));
 
-        verify(clips).update(5, 10, 20, "New", "s", false);
+        verify(clips).update(5, 10, 20, "New", "s", "long", false);
         verify(clips).unlinkFromOtherBabs(eq(5L), eq(Set.of(2L)));
         verify(clips).appendToBab(5, 2);
     }
@@ -130,9 +130,45 @@ class ClipServiceTest {
 
         verify(clips).setPublished(5, false);
         verify(clips, never()).update(anyLong(), org.mockito.ArgumentMatchers.anyInt(), org.mockito.ArgumentMatchers.any(),
-                org.mockito.ArgumentMatchers.any(), org.mockito.ArgumentMatchers.any(), org.mockito.ArgumentMatchers.anyBoolean());
+                org.mockito.ArgumentMatchers.any(), org.mockito.ArgumentMatchers.any(), org.mockito.ArgumentMatchers.any(),
+                org.mockito.ArgumentMatchers.anyBoolean());
         verify(clips, never()).unlinkFromOtherBabs(anyLong(), anyCollection());
         assertThat(hidden.clip().id()).isEqualTo(5);
         assertApiError(() -> service.setPublished(404, true), HttpStatus.NOT_FOUND);
+    }
+
+    @Test
+    void anUnchosenLengthIsGuessedFromTheTimes() {
+        when(clips.insert(anyLong(), eq(0), eq(120), eq("Title"), eq(null), eq("short"), eq(true), eq(9L))).thenReturn(5L);
+        service.create(VIDEO, fields(0, 120, "Title", List.of(1L)), 9L);
+        verify(clips).appendToBab(5, 1);
+    }
+
+    @Test
+    void aChosenLengthIsKeptAndABadOneRefused() {
+        when(clips.insert(anyLong(), eq(0), eq(120), eq("Title"), eq(null), eq("long"), eq(true), eq(9L))).thenReturn(5L);
+        service.create(VIDEO, new ClipFields(0, 120, "Title", null, "long", true, List.of(1L)), 9L);
+        verify(clips).appendToBab(5, 1);
+
+        assertApiError(() -> service.create(VIDEO, new ClipFields(0, 120, "Title", null, "medium", true, List.of(1L)), 9L),
+                HttpStatus.BAD_REQUEST);
+    }
+
+    @Test
+    void updateCanChangeTheLength() {
+        when(videos.get(3)).thenReturn(VIDEO);
+        service.update(5, new ClipFields(0, 600, "T", null, "short", true, List.of(1L)));
+        verify(clips).update(5, 0, 600, "T", null, "short", true);
+    }
+
+    @Test
+    void theShortLongSwitchChangesOnlyTheLength() {
+        when(clips.setLength(5, "short")).thenReturn(1);
+
+        assertThat(service.setLength(5, "short").clip().id()).isEqualTo(5);
+        verify(clips).setLength(5, "short");
+        assertApiError(() -> service.setLength(5, "medium"), HttpStatus.BAD_REQUEST);
+        assertApiError(() -> service.setLength(5, null), HttpStatus.BAD_REQUEST);
+        assertApiError(() -> service.setLength(404, "long"), HttpStatus.NOT_FOUND);
     }
 }

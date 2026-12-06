@@ -40,24 +40,25 @@ class SubmissionController {
             @NotNull Long babId,
             @PositiveOrZero Integer startSec,
             @Positive Integer endSec,
+            String length,
             @NotBlank @Size(min = 10, max = 1000, message = "Tell us in a sentence or two why this clip fits the bab")
             String reason) {
     }
 
     /** What a user sees about their own suggestion. No reviewer identity. */
     record MySubmission(long id, String url, long babId, String babName, Integer startSec, Integer endSec,
-                        String reason, String status, OffsetDateTime createdAt, OffsetDateTime expiresAt,
-                        String reviewNote, Long clipId) {
+                        String length, String reason, String status, OffsetDateTime createdAt,
+                        OffsetDateTime expiresAt, String reviewNote, Long clipId) {
 
         static MySubmission of(SubmissionRow r) {
-            return new MySubmission(r.id(), r.url(), r.babId(), r.babName(), r.startSec(), r.endSec(), r.reason(),
-                    r.status(), r.createdAt(), r.expiresAt(), r.reviewNote(), r.clipId());
+            return new MySubmission(r.id(), r.url(), r.babId(), r.babName(), r.startSec(), r.endSec(), r.length(),
+                    r.reason(), r.status(), r.createdAt(), r.expiresAt(), r.reviewNote(), r.clipId());
         }
     }
 
     record AcceptRequest(Long existingClipId, @Size(max = 200) String title, @Size(max = 1000) String summary,
-                         @PositiveOrZero Integer startSec, @Positive Integer endSec, List<@NotNull Long> babIds,
-                         Long sourceId, @Size(max = 500) String note) {
+                         @PositiveOrZero Integer startSec, @Positive Integer endSec, String length,
+                         List<@NotNull Long> babIds, Long sourceId, @Size(max = 500) String note) {
     }
 
     record RejectRequest(@Size(max = 500) String note) {
@@ -71,7 +72,8 @@ class SubmissionController {
     @Operation(summary = "Suggest a clip for a bab. It waits for review for a week.")
     MySubmission submit(@Valid @RequestBody SubmitRequest r, @AuthenticationPrincipal Jwt jwt) {
         return MySubmission.of(service.submit(CurrentUser.id(jwt),
-                new SubmissionService.NewSubmission(r.url(), r.babId(), r.startSec(), r.endSec(), r.reason())));
+                new SubmissionService.NewSubmission(r.url(), r.babId(), r.startSec(), r.endSec(), r.length(),
+                        r.reason())));
     }
 
     @GetMapping("/api/v1/me/submissions")
@@ -108,7 +110,8 @@ class SubmissionController {
     @Operation(summary = "Accept: create a clip from the suggestion, or attach it to existingClipId")
     SubmissionRow accept(@PathVariable long id, @Valid @RequestBody AcceptRequest r, @AuthenticationPrincipal Jwt jwt) {
         return service.accept(id, CurrentUser.id(jwt), new SubmissionService.Acceptance(
-                r.existingClipId(), r.title(), r.summary(), r.startSec(), r.endSec(), r.babIds(), r.sourceId(), r.note()));
+                r.existingClipId(), r.title(), r.summary(), r.startSec(), r.endSec(), r.length(), r.babIds(),
+                r.sourceId(), r.note()));
     }
 
     @PostMapping("/api/v1/admin/submissions/{id}/reject")

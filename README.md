@@ -99,9 +99,9 @@ Other settings live in `src/main/resources/application.yml` (`app.submissions.re
 | Anyone | `GET /api/v1/babs`, `/babs/{slug}`, `/babs/{slug}/clips`, `/clips/{id}`, `/sources`, `/sources/{id}/clips`, `/reminders` |
 | Sign-in | `POST /api/v1/auth/google`, `/auth/apple` (and `/auth/dev` in dev) |
 | Signed-in user | `GET /api/v1/me`, `POST /api/v1/submissions`, `GET /api/v1/me/submissions` |
-| Admin | `/api/v1/admin/babs`, `/admin/sources`, `/admin/clips`, `/admin/videos/resolve`, `/admin/submissions` (+ `/count`, `/{id}/accept`, `/{id}/reject`), `PUT /admin/babs/{id}/clips/order`, `PUT /admin/clips/{id}/published` (show/hide a clip) |
+| Admin | `/api/v1/admin/babs`, `/admin/sources`, `/admin/clips`, `/admin/videos/resolve`, `/admin/submissions` (+ `/count`, `/{id}/accept`, `/{id}/reject`), `PUT /admin/babs/{id}/clips/order`, `PUT /admin/clips/{id}/published` (show/hide a clip), `PUT /admin/clips/{id}/length` (short/long) |
 
-Lists use cursor pagination: pass `nextCursor` back as `?cursor=`. Errors are RFC 9457 `application/problem+json`.
+Lists use cursor pagination: pass `nextCursor` back as `?cursor=`. Every clip and suggestion has a `length`, `"short"` or `"long"`: the user chooses it when suggesting, admins can change it, and `/babs/{slug}/clips?length=short` lists only one kind (a bab also carries `shortCount` and `longCount`). When nobody chose, it is guessed: Shorts, TikToks and Reels, and anything of 3 minutes or less, are short (`ClipLength`, migration V3). Errors are RFC 9457 `application/problem+json`.
 
 ## Code layout
 

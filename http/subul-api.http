@@ -45,6 +45,7 @@ Content-Type: application/json
   "endSec": 3130,
   "title": "الرجوع لربنا بعد الذنب",
   "summary": "مثال للتجربة",
+  "length": "long",
   "babIds": [1]
 }
 
@@ -54,12 +55,15 @@ GET {{base}}/babs
 ### 7. Bab screen (public)
 GET {{base}}/babs/tawba/clips?limit=20
 
+### 7b. Only the short clips (length=short or length=long)
+GET {{base}}/babs/tawba/clips?length=short&limit=20
+
 ### 8. User suggests a clip
 POST {{base}}/submissions
 Authorization: Bearer {{user}}
 Content-Type: application/json
 
-{ "url": "https://www.youtube.com/watch?v=dQw4w9WgXcQ&t=90", "babId": 1, "reason": "بيشرح التوبة بطريقة قريبة للشباب" }
+{ "url": "https://www.youtube.com/watch?v=dQw4w9WgXcQ&t=90", "babId": 1, "length": "long", "reason": "بيشرح التوبة بطريقة قريبة للشباب" }
 
 ### 9. Admin review queue
 GET {{base}}/admin/submissions
@@ -71,6 +75,13 @@ Authorization: Bearer {{admin}}
 Content-Type: application/json
 
 { "existingClipId": 1, "note": "جزاك الله خيرا" }
+
+### 10b. Mark clip 1 as short (only the length changes)
+PUT {{base}}/admin/clips/1/length
+Authorization: Bearer {{admin}}
+Content-Type: application/json
+
+{ "length": "short" }
 
 ### 11. The user's suggestions
 GET {{base}}/me/submissions

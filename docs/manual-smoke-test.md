@@ -106,6 +106,8 @@ For each accepted row:
 - [ ] Keyboard open on the small phone at the largest font: every field and **أرسل الاقتراح** can be reached by scrolling; nothing hidden behind the keyboard.
 - [ ] Short reason → Arabic message under the reason, nothing sent. A Vimeo link → refused under the link field.
 - [ ] Send → success message; **اقتراحاتي** shows it as "قيد المراجعة" with the days left.
+- [ ] **نوع المقطع**: a plain YouTube link without an end → nothing picked; sending asks "اختر: مقطع قصير أو فيديو طويل." A `youtube.com/shorts/…` or Reel link → **مقطع قصير** is picked with the reason under it. Pick one yourself, then change the times → your pick stays. **اقتراحاتي** shows the tag.
+- [ ] Small phone, largest font: the two choices stack one above the other; nothing cut.
 
 ## 5. Admin (admin account; phone, then tablet or the web build on the laptop)
 
@@ -118,6 +120,8 @@ For each accepted row:
 - [ ] From the user side as admin: open a clip → the eye button (top) hides it → grey banner "مخفي عن المستخدمين"; **تراجع** in the snackbar brings it back. Hide it, go back: the clip is faded and marked in the list.
 - [ ] حسابي › **مراجعة الاقتراحات**: the suggestion from step 4 is there; **قبول** with a title → the clip appears in the bab for users; the suggester sees "قُبل". **رفض** with a note → they see the note.
 - [ ] Sources: add one with a channel link, give a clip that source, delete the source → the clip stays, without a source name.
+- [ ] Short/long: in a bab's clip list, tap a clip's **قصير/طويل** tag → it flips, with a snackbar. In the clip editor the choice shows the clip's length; change it and save. Accepting a suggestion shows the sender's choice and can change it.
+- [ ] User side: a bab with both kinds shows **الكل · قصيرة · طويلة** with counts; each chip lists only that kind, in the admin's order; **المقطع التالي** stays inside the chosen kind. A bab with one kind shows no chips. Each card has its tag; the clip screen shows **مقطع قصير** or **فيديو طويل**.
 - [ ] Import (laptop web build is easiest): copy 3 rows from Google Sheets (one with an unknown bab) → preview says 2 ready, 1 with a problem → import → the 2 clips are in their abwab.
 
 ## 6. Device conditions

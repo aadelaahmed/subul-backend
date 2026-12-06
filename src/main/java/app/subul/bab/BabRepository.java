@@ -17,18 +17,20 @@ public class BabRepository {
         this.jdbc = jdbc;
     }
 
-    /** A bab with how many published clips it has. */
+    /** A bab with how many published clips it has, and how many of those are short. */
     public record BabRow(long id, String slug, String name, String description, int sortOrder,
-                         boolean published, int clipCount) {
+                         boolean published, int clipCount, int shortCount) {
     }
 
     private static final RowMapper<BabRow> MAPPER = (rs, n) -> new BabRow(
             rs.getLong("id"), rs.getString("slug"), rs.getString("name"), rs.getString("description"),
-            rs.getInt("sort_order"), rs.getBoolean("is_published"), rs.getInt("clip_count"));
+            rs.getInt("sort_order"), rs.getBoolean("is_published"), rs.getInt("clip_count"),
+            rs.getInt("short_count"));
 
     private static final String SELECT_WITH_COUNT = """
             SELECT b.id, b.slug, b.name, b.description, b.sort_order, b.is_published,
-                   COUNT(c.id) AS clip_count
+                   COUNT(c.id) AS clip_count,
+                   COUNT(c.id) FILTER (WHERE c.length = 'short') AS short_count
             FROM babs b
             LEFT JOIN clip_babs cb ON cb.bab_id = b.id
             LEFT JOIN clips c ON c.id = cb.clip_id AND c.is_published

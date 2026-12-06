@@ -53,18 +53,27 @@ class ClipController {
             @Positive Integer endSec,
             @NotBlank @Size(max = 200) String title,
             @Size(max = 1000) String summary,
+            String length,
             Boolean published,
             @NotEmpty List<@NotNull Long> babIds) {
     }
 
-    /** PUT replaces every field, so they are all required except endSec (null = to the end) and summary. */
+    /**
+     * PUT replaces every field, so they are all required except endSec (null = to the end), summary and
+     * length (null keeps the clip's current length).
+     */
     record UpdateClipRequest(
             @NotNull @PositiveOrZero Integer startSec,
             @Positive Integer endSec,
             @NotBlank @Size(max = 200) String title,
             @Size(max = 1000) String summary,
+            String length,
             @NotNull Boolean published,
             @NotEmpty List<@NotNull Long> babIds) {
+    }
+
+    /** The short/long switch: only {@code length} changes. */
+    record LengthRequest(@NotNull String length) {
     }
 
     /** The show/hide switch: only {@code published} changes. */
@@ -105,8 +114,13 @@ class ClipController {
         Integer startInLink = hasUrl ? VideoService.parseOrReject(r.url()).startSec() : null;
         int start = r.startSec() != null ? r.startSec() : (startInLink != null ? startInLink : 0);
         boolean published = r.published() == null || r.published();
+        // Not chosen: guess from the link as pasted, which still says "shorts" (the stored link does not).
+        String length = ClipLength.parse(r.length(), "length");
+        if (length == null) {
+            length = ClipLength.guess(hasUrl ? r.url() : video.url(), start, r.endSec(), video.durationSec());
+        }
         return service.create(video,
-                new ClipService.ClipFields(start, r.endSec(), r.title(), r.summary(), published, r.babIds()),
+                new ClipService.ClipFields(start, r.endSec(), r.title(), r.summary(), length, published, r.babIds()),
                 CurrentUser.id(jwt));
     }
 
@@ -115,7 +129,8 @@ class ClipController {
     @Operation(summary = "Edit a clip. babIds replaces the abwab it is in; order is kept for abwab it stays in.")
     ClipService.AdminClip update(@PathVariable long id, @Valid @RequestBody UpdateClipRequest r) {
         return service.update(id,
-                new ClipService.ClipFields(r.startSec(), r.endSec(), r.title(), r.summary(), r.published(), r.babIds()));
+                new ClipService.ClipFields(r.startSec(), r.endSec(), r.title(), r.summary(), r.length(),
+                        r.published(), r.babIds()));
     }
 
     @PutMapping("/api/v1/admin/clips/{id}/published")
@@ -123,6 +138,13 @@ class ClipController {
     @Operation(summary = "Show or hide a clip for users. Its abwab and order are kept, so it can be switched back at any time.")
     ClipService.AdminClip setPublished(@PathVariable long id, @Valid @RequestBody PublishedRequest r) {
         return service.setPublished(id, r.published());
+    }
+
+    @PutMapping("/api/v1/admin/clips/{id}/length")
+    @Tag(name = "Admin: clips")
+    @Operation(summary = "Mark a clip short or long. Nothing else changes.")
+    ClipService.AdminClip setLength(@PathVariable long id, @Valid @RequestBody LengthRequest r) {
+        return service.setLength(id, r.length());
     }
 
     @DeleteMapping("/api/v1/admin/clips/{id}")

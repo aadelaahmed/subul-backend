@@ -31,7 +31,7 @@ public class ClipRepository {
     }
 
     private static final String SELECT = """
-            SELECT c.id, c.title, c.summary, c.start_sec, c.end_sec, c.is_published,
+            SELECT c.id, c.title, c.summary, c.start_sec, c.end_sec, c.is_published, c.length,
                    v.id AS video_id, v.platform, v.external_id, v.url AS video_url, v.title AS video_title,
                    v.channel_title, v.duration_sec, v.thumbnail_url,
                    s.id AS source_id, s.name AS source_name,
@@ -55,6 +55,7 @@ public class ClipRepository {
                 Sql.nullableInt(rs, "end_sec"),
                 OpenUrls.forClip(platform, externalId, videoUrl, start),
                 OpenUrls.opensAtStart(platform, videoUrl, start),
+                rs.getString("length"),
                 new ClipView.VideoInfo(rs.getLong("video_id"), platform, rs.getString("video_title"),
                         rs.getString("channel_title"), Sql.nullableInt(rs, "duration_sec"),
                         Thumbnails.forVideo(platform, externalId, rs.getString("thumbnail_url"))),
@@ -62,17 +63,23 @@ public class ClipRepository {
         return new Ranked(view, rs.getLong("sort_key"), rs.getBoolean("is_published"));
     };
 
-    /** Published clips in a bab, in the admin's order. Fetches limit + 1 rows to detect a next page. */
-    public List<Ranked> pageForBab(long babId, Cursor after, int limit) {
+    /**
+     * Published clips in a bab, in the admin's order. Fetches limit + 1 rows to detect a next page.
+     *
+     * @param length "short" or "long" to list only those, or null for all
+     */
+    public List<Ranked> pageForBab(long babId, String length, Cursor after, int limit) {
         return jdbc.sql(SELECT.formatted("cb.sort_order") + """
                         JOIN clip_babs cb ON cb.clip_id = c.id
                         WHERE cb.bab_id = :babId
                           AND c.is_published
+                          AND (CAST(:length AS text) IS NULL OR c.length = :length)
                           AND (cb.sort_order, c.id) > (:afterSort, :afterId)
                         ORDER BY cb.sort_order, c.id
                         LIMIT :limit
                         """)
                 .param("babId", babId)
+                .param("length", length, java.sql.Types.VARCHAR)
                 .param("afterSort", after.sortKey())
                 .param("afterId", after.id())
                 .param("limit", limit + 1)
@@ -118,11 +125,11 @@ public class ClipRepository {
                 .query(Long.class).list();
     }
 
-    public long insert(long videoId, int startSec, Integer endSec, String title, String summary,
+    public long insert(long videoId, int startSec, Integer endSec, String title, String summary, String length,
                        boolean published, Long createdBy) {
         return jdbc.sql("""
-                        INSERT INTO clips (video_id, start_sec, end_sec, title, summary, is_published, created_by)
-                        VALUES (:videoId, :startSec, :endSec, :title, :summary, :published, :createdBy)
+                        INSERT INTO clips (video_id, start_sec, end_sec, title, summary, length, is_published, created_by)
+                        VALUES (:videoId, :startSec, :endSec, :title, :summary, :length, :published, :createdBy)
                         RETURNING id
                         """)
                 .param("videoId", videoId)
@@ -130,16 +137,18 @@ public class ClipRepository {
                 .param("endSec", endSec, java.sql.Types.INTEGER)
                 .param("title", title)
                 .param("summary", summary, java.sql.Types.VARCHAR)
+                .param("length", length)
                 .param("published", published)
                 .param("createdBy", createdBy, java.sql.Types.BIGINT)
                 .query(Long.class).single();
     }
 
-    public int update(long id, int startSec, Integer endSec, String title, String summary, boolean published) {
+    public int update(long id, int startSec, Integer endSec, String title, String summary, String length,
+                      boolean published) {
         return jdbc.sql("""
                         UPDATE clips
                         SET start_sec = :startSec, end_sec = :endSec, title = :title, summary = :summary,
-                            is_published = :published, updated_at = now()
+                            length = :length, is_published = :published, updated_at = now()
                         WHERE id = :id
                         """)
                 .param("id", id)
@@ -147,7 +156,16 @@ public class ClipRepository {
                 .param("endSec", endSec, java.sql.Types.INTEGER)
                 .param("title", title)
                 .param("summary", summary, java.sql.Types.VARCHAR)
+                .param("length", length)
                 .param("published", published)
+                .update();
+    }
+
+    /** The admin's short/long switch. Nothing else about the clip changes. */
+    public int setLength(long id, String length) {
+        return jdbc.sql("UPDATE clips SET length = :length, updated_at = now() WHERE id = :id")
+                .param("id", id)
+                .param("length", length)
                 .update();
     }
 

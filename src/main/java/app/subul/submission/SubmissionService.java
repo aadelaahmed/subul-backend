@@ -17,6 +17,7 @@ import org.springframework.transaction.annotation.Transactional;
 
 import app.subul.auth.UserRepository;
 import app.subul.bab.BabRepository;
+import app.subul.clip.ClipLength;
 import app.subul.clip.ClipService;
 import app.subul.common.ApiException;
 import app.subul.common.Cursor;
@@ -54,7 +55,9 @@ public class SubmissionService {
 
     // ---------- Users ----------
 
-    public record NewSubmission(String url, long babId, Integer startSec, Integer endSec, String reason) {
+    /** {@code length} is the user's "short"/"long" choice; null (an older app) is guessed from the link and times. */
+    public record NewSubmission(String url, long babId, Integer startSec, Integer endSec, String length,
+                                String reason) {
     }
 
     static final int MIN_REASON = 10;
@@ -87,7 +90,11 @@ public class SubmissionService {
         if (end != null && (end <= (start == null ? 0 : start))) {
             throw ApiException.badRequest("endSec", "endSec must be after startSec");
         }
-        long id = submissions.insert(userId, s.url().strip(), ref.key(), s.babId(), start, end,
+        String length = ClipLength.parse(s.length(), "length");
+        if (length == null) {
+            length = ClipLength.guess(s.url(), start, end, null);
+        }
+        long id = submissions.insert(userId, s.url().strip(), ref.key(), s.babId(), start, end, length,
                 reason, now.plus(config.reviewWindow()));
         return submissions.findById(id).orElseThrow();
     }
@@ -137,10 +144,11 @@ public class SubmissionService {
 
     /**
      * How the admin accepts a suggestion: either create a new clip from it, or attach it to a clip
-     * we already have ({@code existingClipId}). Omitted times and abwab fall back to what the user sent.
+     * we already have ({@code existingClipId}). Omitted times, length and abwab fall back to what the user
+     * sent. An existing clip keeps its own length.
      */
     public record Acceptance(Long existingClipId, String title, String summary, Integer startSec, Integer endSec,
-                             List<Long> babIds, Long sourceId, String note) {
+                             String length, List<Long> babIds, Long sourceId, String note) {
     }
 
     @Transactional
@@ -163,8 +171,10 @@ public class SubmissionService {
             VideoRow video = videos.resolve(s.url(), a.sourceId());
             int start = a.startSec() != null ? a.startSec() : (s.startSec() != null ? s.startSec() : 0);
             Integer end = a.endSec() != null ? a.endSec() : s.endSec();
+            String chosen = ClipLength.parse(a.length(), "length");
+            String length = chosen != null ? chosen : s.length();
             clipId = clips.create(video,
-                    new ClipService.ClipFields(start, end, a.title(), a.summary(), true, babIds), adminId)
+                    new ClipService.ClipFields(start, end, a.title(), a.summary(), length, true, babIds), adminId)
                     .clip().id();
         }
         submissions.markAccepted(id, clipId, adminId, blankToNull(a.note()), now());

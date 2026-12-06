@@ -11,6 +11,7 @@ import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
 
 import app.subul.bab.BabRepository.BabRow;
+import app.subul.clip.ClipLength;
 import app.subul.clip.ClipRepository;
 import app.subul.clip.ClipView;
 import app.subul.common.ApiException;
@@ -31,10 +32,13 @@ class BabController {
         this.clips = clips;
     }
 
-    record BabSummary(long id, String slug, String name, String description, int clipCount) {
+    /** {@code shortCount + longCount == clipCount}; the app shows the short/long filter only when both are above 0. */
+    record BabSummary(long id, String slug, String name, String description, int clipCount,
+                      int shortCount, int longCount) {
 
         static BabSummary of(BabRow row) {
-            return new BabSummary(row.id(), row.slug(), row.name(), row.description(), row.clipCount());
+            return new BabSummary(row.id(), row.slug(), row.name(), row.description(), row.clipCount(),
+                    row.shortCount(), row.clipCount() - row.shortCount());
         }
     }
 
@@ -54,14 +58,17 @@ class BabController {
     }
 
     @GetMapping("/{slug}/clips")
-    @Operation(summary = "Clips in a bab, in the admin's order. Pass nextCursor back to get the next page.")
+    @Operation(summary = "Clips in a bab, in the admin's order. Pass nextCursor back to get the next page. "
+            + "length=short or length=long lists only those (keep it the same while paging).")
     BabClips clips(@PathVariable String slug,
+                   @RequestParam(required = false) String length,
                    @RequestParam(required = false) String cursor,
                    @RequestParam(required = false) Integer limit) {
+        String only = ClipLength.parse(length, "length");
         BabRow bab = findPublished(slug);
         int size = Page.clampLimit(limit);
         Page<ClipRepository.Ranked> page = Page.of(
-                clips.pageForBab(bab.id(), Cursor.decode(cursor), size), size, ClipRepository.Ranked::cursor);
+                clips.pageForBab(bab.id(), only, Cursor.decode(cursor), size), size, ClipRepository.Ranked::cursor);
         return new BabClips(BabSummary.of(bab),
                 page.items().stream().map(ClipRepository.Ranked::clip).toList(),
                 page.nextCursor());

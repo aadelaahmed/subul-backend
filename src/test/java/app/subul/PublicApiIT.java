@@ -47,7 +47,8 @@ class PublicApiIT extends IntegrationTest {
         assertThat(slugs.indexOf(first)).isLessThan(slugs.indexOf(second));
         assertThat(find(home, "slug", first).get("clipCount")).isEqualTo(1);
         assertThat(find(home, "slug", second).get("clipCount")).isEqualTo(0);
-        assertThat(find(home, "slug", first)).containsOnlyKeys("id", "slug", "name", "description", "clipCount");
+        assertThat(find(home, "slug", first)).containsOnlyKeys("id", "slug", "name", "description", "clipCount",
+                "shortCount", "longCount");
         assertThat(secondId).isPositive();
     }
 

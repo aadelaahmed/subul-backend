@@ -24,7 +24,7 @@ public class SubmissionRepository {
     /** A suggestion with the names the screens need (who sent it, which bab). {@code userName} is never null. */
     public record SubmissionRow(
             long id, long userId, String userName, String url, String videoKey, long babId, String babName,
-            Integer startSec, Integer endSec, String reason, String status, OffsetDateTime createdAt,
+            Integer startSec, Integer endSec, String length, String reason, String status, OffsetDateTime createdAt,
             OffsetDateTime expiresAt, Long reviewedBy, OffsetDateTime reviewedAt, String reviewNote, Long clipId) {
     }
 
@@ -39,16 +39,18 @@ public class SubmissionRepository {
             rs.getLong("id"), rs.getLong("user_id"),
             DisplayNames.of(rs.getString("user_name"), rs.getString("user_email")), rs.getString("url"),
             rs.getString("video_key"), rs.getLong("bab_id"), rs.getString("bab_name"),
-            Sql.nullableInt(rs, "start_sec"), Sql.nullableInt(rs, "end_sec"), rs.getString("reason"),
+            Sql.nullableInt(rs, "start_sec"), Sql.nullableInt(rs, "end_sec"), rs.getString("length"),
+            rs.getString("reason"),
             rs.getString("status"), Sql.timestamp(rs, "created_at"), Sql.timestamp(rs, "expires_at"),
             Sql.nullableLong(rs, "reviewed_by"), Sql.timestamp(rs, "reviewed_at"), rs.getString("review_note"),
             Sql.nullableLong(rs, "clip_id"));
 
     public long insert(long userId, String url, String videoKey, long babId, Integer startSec, Integer endSec,
-                       String reason, OffsetDateTime expiresAt) {
+                       String length, String reason, OffsetDateTime expiresAt) {
         return jdbc.sql("""
-                        INSERT INTO submissions (user_id, url, video_key, bab_id, start_sec, end_sec, reason, expires_at)
-                        VALUES (:userId, :url, :videoKey, :babId, :startSec, :endSec, :reason, :expiresAt)
+                        INSERT INTO submissions (user_id, url, video_key, bab_id, start_sec, end_sec, length,
+                                                 reason, expires_at)
+                        VALUES (:userId, :url, :videoKey, :babId, :startSec, :endSec, :length, :reason, :expiresAt)
                         RETURNING id
                         """)
                 .param("userId", userId)
@@ -57,6 +59,7 @@ public class SubmissionRepository {
                 .param("babId", babId)
                 .param("startSec", startSec, java.sql.Types.INTEGER)
                 .param("endSec", endSec, java.sql.Types.INTEGER)
+                .param("length", length)
                 .param("reason", reason)
                 .param("expiresAt", expiresAt)
                 .query(Long.class).single();

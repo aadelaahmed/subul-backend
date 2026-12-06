@@ -53,7 +53,7 @@ class SubmissionServiceTest {
 
     static SubmissionRow row(long id, String key, String status, OffsetDateTime expiresAt, OffsetDateTime createdAt) {
         return new SubmissionRow(id, USER, "Ali", "https://youtu.be/" + ID + "?t=90", key, 1, "التوبة",
-                90, null, REASON, status, createdAt, expiresAt, null, null, null, null);
+                90, null, "long", REASON, status, createdAt, expiresAt, null, null, null, null);
     }
 
     static SubmissionRow pending(long id) {
@@ -65,18 +65,19 @@ class SubmissionServiceTest {
     }
 
     static ClipService.AdminClip clip(long id, long videoId) {
-        return new ClipService.AdminClip(new ClipView(id, "T", null, 0, null, "u", true,
+        return new ClipService.AdminClip(new ClipView(id, "T", null, 0, null, "u", true, "long",
                 new ClipView.VideoInfo(videoId, "youtube", "T", null, 3600, null), null), true, List.of(1L));
     }
 
     @BeforeEach
     void defaults() {
         when(users.findById(USER)).thenReturn(Optional.of(new UserRepository.UserRow(USER, "dev", "Ali", null, "user")));
-        when(babs.findById(1)).thenReturn(Optional.of(new BabRepository.BabRow(1, "tawba", "التوبة", null, 1, true, 0)));
-        when(babs.findById(2)).thenReturn(Optional.of(new BabRepository.BabRow(2, "hidden", "H", null, 2, false, 0)));
+        when(babs.findById(1)).thenReturn(Optional.of(new BabRepository.BabRow(1, "tawba", "التوبة", null, 1, true, 0, 0)));
+        when(babs.findById(2)).thenReturn(Optional.of(new BabRepository.BabRow(2, "hidden", "H", null, 2, false, 0, 0)));
         when(babs.findById(3)).thenReturn(Optional.empty());
         when(submissions.countByUserSince(eq(USER), any())).thenReturn(0);
-        when(submissions.insert(anyLong(), anyString(), anyString(), anyLong(), any(), any(), anyString(), any())).thenReturn(100L);
+        when(submissions.insert(anyLong(), anyString(), anyString(), anyLong(), any(), any(), anyString(), anyString(), any()))
+                .thenReturn(100L);
         when(submissions.findById(100)).thenReturn(Optional.of(pending(100)));
     }
 
@@ -85,55 +86,74 @@ class SubmissionServiceTest {
     @Test
     void takesTheStartTimeFromTheLinkAndExpiresInSevenDays() {
         service.submit(USER, new SubmissionService.NewSubmission(
-                "  https://www.youtube.com/watch?v=" + ID + "&t=90  ", 1, null, null, "  " + REASON + "  "));
+                "  https://www.youtube.com/watch?v=" + ID + "&t=90  ", 1, null, null, null, "  " + REASON + "  "));
 
         verify(submissions).insert(USER, "https://www.youtube.com/watch?v=" + ID + "&t=90", KEY, 1L, 90, null,
-                REASON, NOW.plusDays(7));
+                "long", REASON, NOW.plusDays(7));
     }
 
     @Test
     void anExplicitStartWinsOverTheLink() {
-        service.submit(USER, new SubmissionService.NewSubmission("https://youtu.be/" + ID + "?t=90", 1, 30, 120, REASON));
-        verify(submissions).insert(eq(USER), anyString(), eq(KEY), eq(1L), eq(30), eq(120), eq(REASON), any());
+        service.submit(USER, new SubmissionService.NewSubmission("https://youtu.be/" + ID + "?t=90", 1, 30, 120, null, REASON));
+        verify(submissions).insert(eq(USER), anyString(), eq(KEY), eq(1L), eq(30), eq(120), eq("short"), eq(REASON), any());
+    }
+
+    @Test
+    void theUsersLengthChoiceIsKeptOrGuessedWhenMissing() {
+        service.submit(USER, new SubmissionService.NewSubmission(
+                "https://youtu.be/" + ID, 1, null, null, "short", REASON));
+        verify(submissions).insert(eq(USER), eq("https://youtu.be/" + ID), eq(KEY), eq(1L), isNull(), isNull(), eq("short"),
+                eq(REASON), any());
+
+        service.submit(USER, new SubmissionService.NewSubmission(
+                "https://www.youtube.com/shorts/" + ID, 1, null, null, null, REASON));
+        verify(submissions).insert(eq(USER), eq("https://www.youtube.com/shorts/" + ID), eq(KEY), eq(1L), isNull(),
+                isNull(), eq("short"), eq(REASON), any());
+    }
+
+    @Test
+    void rejectsAnUnknownLength() {
+        assertApiError(() -> service.submit(USER, new SubmissionService.NewSubmission(
+                "https://youtu.be/" + ID, 1, null, null, "medium", REASON)), HttpStatus.BAD_REQUEST);
     }
 
     @Test
     void rejectsShortReasonsEvenWhenPaddedWithSpaces() {
         assertApiError(() -> service.submit(USER, new SubmissionService.NewSubmission(
-                "https://youtu.be/" + ID, 1, null, null, "   short      ")), HttpStatus.BAD_REQUEST);
+                "https://youtu.be/" + ID, 1, null, null, null, "   short      ")), HttpStatus.BAD_REQUEST);
     }
 
     @Test
     void rejectsBadLinksAndUnknownOrHiddenAbwab() {
-        assertApiError(() -> service.submit(USER, new SubmissionService.NewSubmission("not a link", 1, null, null, REASON)),
+        assertApiError(() -> service.submit(USER, new SubmissionService.NewSubmission("not a link", 1, null, null, null, REASON)),
                 HttpStatus.BAD_REQUEST);
-        assertApiError(() -> service.submit(USER, new SubmissionService.NewSubmission("https://youtu.be/" + ID, 2, null, null, REASON)),
+        assertApiError(() -> service.submit(USER, new SubmissionService.NewSubmission("https://youtu.be/" + ID, 2, null, null, null, REASON)),
                 HttpStatus.BAD_REQUEST);
-        assertApiError(() -> service.submit(USER, new SubmissionService.NewSubmission("https://youtu.be/" + ID, 3, null, null, REASON)),
+        assertApiError(() -> service.submit(USER, new SubmissionService.NewSubmission("https://youtu.be/" + ID, 3, null, null, null, REASON)),
                 HttpStatus.BAD_REQUEST);
     }
 
     @Test
     void rejectsAnEndBeforeTheStart() {
         assertApiError(() -> service.submit(USER, new SubmissionService.NewSubmission(
-                "https://youtu.be/" + ID, 1, 100, 100, REASON)), HttpStatus.BAD_REQUEST);
+                "https://youtu.be/" + ID, 1, 100, 100, null, REASON)), HttpStatus.BAD_REQUEST);
         // The start can come from the link too.
         assertApiError(() -> service.submit(USER, new SubmissionService.NewSubmission(
-                "https://youtu.be/" + ID + "?t=300", 1, null, 200, REASON)), HttpStatus.BAD_REQUEST);
+                "https://youtu.be/" + ID + "?t=300", 1, null, 200, null, REASON)), HttpStatus.BAD_REQUEST);
     }
 
     @Test
     void enforcesTheDailyLimit() {
         when(submissions.countByUserSince(USER, NOW.minusDays(1))).thenReturn(3);
         assertApiError(() -> service.submit(USER, new SubmissionService.NewSubmission(
-                "https://youtu.be/" + ID, 1, null, null, REASON)), HttpStatus.TOO_MANY_REQUESTS);
+                "https://youtu.be/" + ID, 1, null, null, null, REASON)), HttpStatus.TOO_MANY_REQUESTS);
     }
 
     @Test
     void aDeletedAccountMustSignInAgain() {
         when(users.findById(USER)).thenReturn(Optional.empty());
         assertApiError(() -> service.submit(USER, new SubmissionService.NewSubmission(
-                "https://youtu.be/" + ID, 1, null, null, REASON)), HttpStatus.UNAUTHORIZED);
+                "https://youtu.be/" + ID, 1, null, null, null, REASON)), HttpStatus.UNAUTHORIZED);
     }
 
     // ---------- accept / reject ----------
@@ -145,12 +165,26 @@ class SubmissionServiceTest {
         when(videos.resolve(anyString(), isNull())).thenReturn(video(ID));
         when(clips.create(any(), any(), eq(ADMIN))).thenReturn(clip(42, 3));
 
-        service.accept(50, ADMIN, new SubmissionService.Acceptance(null, "عنوان", null, null, null, null, null, " شكرا "));
+        service.accept(50, ADMIN, new SubmissionService.Acceptance(null, "عنوان", null, null, null, null, null, null, " شكرا "));
 
         ArgumentCaptor<ClipService.ClipFields> fields = ArgumentCaptor.forClass(ClipService.ClipFields.class);
         verify(clips).create(eq(video(ID)), fields.capture(), eq(ADMIN));
-        assertThat(fields.getValue()).isEqualTo(new ClipService.ClipFields(90, null, "عنوان", null, true, List.of(1L)));
+        assertThat(fields.getValue()).isEqualTo(new ClipService.ClipFields(90, null, "عنوان", null, "long", true, List.of(1L)));
         verify(submissions).markAccepted(50, 42, ADMIN, "شكرا", NOW);
+    }
+
+    @Test
+    void theAdminCanChangeTheLengthWhenAccepting() {
+        when(submissions.findByIdForUpdate(50)).thenReturn(Optional.of(pending(50)));
+        when(submissions.findById(50)).thenReturn(Optional.of(pending(50)));
+        when(videos.resolve(anyString(), isNull())).thenReturn(video(ID));
+        when(clips.create(any(), any(), eq(ADMIN))).thenReturn(clip(42, 3));
+
+        service.accept(50, ADMIN, new SubmissionService.Acceptance(null, "عنوان", null, null, null, "short", null, null, null));
+
+        ArgumentCaptor<ClipService.ClipFields> fields = ArgumentCaptor.forClass(ClipService.ClipFields.class);
+        verify(clips).create(any(), fields.capture(), eq(ADMIN));
+        assertThat(fields.getValue().length()).isEqualTo("short");
     }
 
     @Test
@@ -160,7 +194,7 @@ class SubmissionServiceTest {
         when(clips.get(42)).thenReturn(clip(42, 3));
         when(videos.get(3)).thenReturn(video(ID));
 
-        service.accept(50, ADMIN, new SubmissionService.Acceptance(42L, null, null, null, null, List.of(1L, 2L), null, null));
+        service.accept(50, ADMIN, new SubmissionService.Acceptance(42L, null, null, null, null, null, List.of(1L, 2L), null, null));
 
         verify(clips).addToBabs(42, List.of(1L, 2L));
         verify(clips, never()).create(any(), any(), any());
@@ -174,7 +208,7 @@ class SubmissionServiceTest {
         when(videos.get(3)).thenReturn(video("AAAAAAAAAAA"));
 
         assertApiError(() -> service.accept(50, ADMIN,
-                new SubmissionService.Acceptance(42L, null, null, null, null, null, null, null)), HttpStatus.BAD_REQUEST);
+                new SubmissionService.Acceptance(42L, null, null, null, null, null, null, null, null)), HttpStatus.BAD_REQUEST);
         verify(submissions, never()).markAccepted(anyLong(), anyLong(), anyLong(), any(), any());
     }
 
@@ -182,7 +216,7 @@ class SubmissionServiceTest {
     void aNewClipNeedsATitle() {
         when(submissions.findByIdForUpdate(50)).thenReturn(Optional.of(pending(50)));
         assertApiError(() -> service.accept(50, ADMIN,
-                new SubmissionService.Acceptance(null, " ", null, null, null, null, null, null)), HttpStatus.BAD_REQUEST);
+                new SubmissionService.Acceptance(null, " ", null, null, null, null, null, null, null)), HttpStatus.BAD_REQUEST);
     }
 
     @Test
@@ -190,7 +224,7 @@ class SubmissionServiceTest {
         when(submissions.findByIdForUpdate(404)).thenReturn(Optional.empty());
         when(submissions.findByIdForUpdate(51)).thenReturn(Optional.of(row(51, KEY, "accepted", NOW.plusDays(1), NOW)));
         when(submissions.findByIdForUpdate(52)).thenReturn(Optional.of(row(52, KEY, "pending", NOW.minusMinutes(1), NOW.minusDays(8))));
-        var accept = new SubmissionService.Acceptance(null, "T", null, null, null, null, null, null);
+        var accept = new SubmissionService.Acceptance(null, "T", null, null, null, null, null, null, null);
 
         assertApiError(() -> service.accept(404, ADMIN, accept), HttpStatus.NOT_FOUND);
         assertApiError(() -> service.accept(51, ADMIN, accept), HttpStatus.CONFLICT);
