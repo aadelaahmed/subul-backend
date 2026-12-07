@@ -60,6 +60,21 @@ class VideoLinkParserTest {
                 .isEqualTo("other:https://soundcloud.com/x/y");
     }
 
+    @org.junit.jupiter.params.ParameterizedTest
+    @CsvSource({
+            "https://youtu.be/" + ID + ", youtube.com",
+            "https://m.youtube.com/watch?v=" + ID + ", youtube.com",
+            "https://www.youtube-nocookie.com/embed/" + ID + ", youtube.com",
+            "https://music.youtube.com/watch?v=" + ID + ", music.youtube.com",
+            "https://m.soundcloud.com/x/y, soundcloud.com",
+            "https://on.soundcloud.com/AbC, on.soundcloud.com",
+            "https://open.spotify.com/episode/x, open.spotify.com",
+            "https://fb.com/watch?v=1, facebook.com",
+            "https://www.example.com/a, example.com"})
+    void keepsTheSiteForTheAcceptedSitesRule(String link, String host) {
+        assertThat(VideoLinkParser.parse(link).orElseThrow().host()).isEqualTo(host);
+    }
+
     @Test
     void invalidYouTubeIdFallsBackToOther() {
         assertThat(VideoLinkParser.parse("https://youtube.com/watch?v=short").orElseThrow().platform())

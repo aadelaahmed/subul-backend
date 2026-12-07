@@ -23,6 +23,7 @@ import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.ValueSource;
 
 import app.subul.domain.DomainException.Reason;
+import app.subul.domain.catalog.LinkSites.Kind;
 import app.subul.domain.catalog.Source;
 import app.subul.domain.catalog.Video;
 import app.subul.domain.catalog.VideoLinkParser;
@@ -38,7 +39,7 @@ class VideoServiceTest {
     final SourceRepository sources = mock(SourceRepository.class);
     final VideoMetadataClient youtube = mock(VideoMetadataClient.class);
     final VideoService service =
-            new VideoService(videos, sources, youtube, Clock.fixed(NOW, ZoneOffset.UTC), new VideoSettings(List.of()));
+            new VideoService(videos, sources, youtube, Clock.fixed(NOW, ZoneOffset.UTC), new VideoSettings(List.of(), List.of()));
 
     static Video row(OffsetDateTime fetchedAt) {
         return new Video(1, "youtube", ID, "https://www.youtube.com/watch?v=" + ID, "T", "C", 600, null, null, fetchedAt);
@@ -54,7 +55,7 @@ class VideoServiceTest {
         assertThat(service.resolve("https://youtu.be/" + ID + "?si=x", null).id()).isEqualTo(1);
 
         verify(youtube).fetch(ID);
-        verify(videos).upsert(eq(new VideoRef("youtube", ID, "https://www.youtube.com/watch?v=" + ID, null)),
+        verify(videos).upsert(eq(new VideoRef("youtube", ID, "https://www.youtube.com/watch?v=" + ID, null, "youtube.com")),
                 eq(meta), isNull(), eq(NOW.atOffset(ZoneOffset.UTC)));
     }
 
@@ -120,11 +121,13 @@ class VideoServiceTest {
         assertDomainError(() -> service.get(42), Reason.NOT_FOUND);
     }
 
-    // ---------- Allowed sites (audit P1-5, app.videos.allowed-hosts) ----------
+    // ---------- Accepted sites (audit P1-5): app.videos.allowed-hosts (video) and app.videos.audio-hosts (audio) ----------
 
-    VideoService allowing(String... hosts) {
+    static final List<String> LAUNCH_AUDIO = List.of("soundcloud.com", "spotify.com", "music.youtube.com");
+
+    VideoService allowing(String... videoHosts) {
         return new VideoService(videos, sources, youtube, Clock.fixed(NOW, ZoneOffset.UTC),
-                new VideoSettings(List.of(hosts)));
+                new VideoSettings(List.of(videoHosts), LAUNCH_AUDIO));
     }
 
     static VideoRef ref(String link) {
@@ -132,33 +135,37 @@ class VideoServiceTest {
     }
 
     @Test
-    void withNoListEverySiteIsAccepted() {
-        service.requireAllowedHost(ref("https://tiktok.com/@u/video/7"));
-        service.requireAllowedHost(ref("https://example.com/talk.mp4"));
+    void withNoListsEverySiteIsAcceptedAsEither() {
+        service.requireAllowed(ref("https://tiktok.com/@u/video/7"), Kind.VIDEO);
+        service.requireAllowed(ref("https://example.com/talk.mp4"), Kind.AUDIO);
+        service.requireAllowed(ref("https://soundcloud.com/show/ep"), Kind.VIDEO);
     }
 
     @Test
     void youTubeCoversEveryYouTubeForm() {
         VideoService onlyYouTube = allowing(" YouTube.com ");
-        onlyYouTube.requireAllowedHost(ref("https://youtu.be/" + ID));
-        onlyYouTube.requireAllowedHost(ref("https://m.youtube.com/watch?v=" + ID));
-        onlyYouTube.requireAllowedHost(ref("https://www.youtube.com/shorts/" + ID));
+        onlyYouTube.requireAllowed(ref("https://youtu.be/" + ID), Kind.VIDEO);
+        onlyYouTube.requireAllowed(ref("https://m.youtube.com/watch?v=" + ID), Kind.VIDEO);
+        onlyYouTube.requireAllowed(ref("https://www.youtube.com/shorts/" + ID), Kind.VIDEO);
     }
 
     @Test
     void aSiteCoversItsSubdomainsButNotLookalikes() {
         VideoService vimeo = allowing("www.vimeo.com");
-        vimeo.requireAllowedHost(ref("https://vimeo.com/123"));
-        vimeo.requireAllowedHost(ref("https://player.vimeo.com/video/123"));
-        assertDomainError(() -> vimeo.requireAllowedHost(ref("https://notvimeo.com/123")), Reason.INVALID);
+        vimeo.requireAllowed(ref("https://vimeo.com/123"), Kind.VIDEO);
+        vimeo.requireAllowed(ref("https://player.vimeo.com/video/123"), Kind.VIDEO);
+        assertDomainError(() -> vimeo.requireAllowed(ref("https://notvimeo.com/123"), Kind.VIDEO), Reason.INVALID);
     }
 
     @Test
-    void otherSitesAreRefusedOnTheUrlField() {
-        var e = assertDomainError(() -> allowing("youtube.com").requireAllowedHost(ref("https://tiktok.com/@u/video/7")),
+    void otherSitesAreRefusedOnTheirField_namingTheAcceptedSites() {
+        var e = assertDomainError(() -> allowing("youtube.com").requireAllowed(ref("https://tiktok.com/@u/video/7"), Kind.VIDEO),
                 Reason.INVALID);
         assertThat(e.fieldErrors()).containsKey("url");
-        assertThat(e.getMessage()).contains("tiktok.com").contains("youtube.com");
+        assertThat(e.getMessage()).contains("tiktok.com").contains("youtube.com").contains("soundcloud.com");
+        var audio = assertDomainError(() -> allowing("youtube.com").requireAllowed(ref("https://tiktok.com/@u/video/7"), Kind.AUDIO),
+                Reason.INVALID);
+        assertThat(audio.fieldErrors()).containsKey("audioUrl");
     }
 
     @ParameterizedTest
@@ -169,35 +176,61 @@ class VideoServiceTest {
             "https://fb.watch/abcDEF/",
             "https://www.instagram.com/reel/Cabc123/",
             "https://www.tiktok.com/@u/video/7123",
-            "https://vm.tiktok.com/ZMabc/",
+            "https://vm.tiktok.com/ZMabc/"})
+    void theLaunchVideoSitesAcceptEveryFormOfTheirLinks_asVideoOnly(String link) {
+        launchSites().requireAllowed(ref(link), Kind.VIDEO);
+        var e = assertDomainError(() -> launchSites().requireAllowed(ref(link), Kind.AUDIO), Reason.INVALID);
+        assertThat(e.fieldErrors()).containsKey("audioUrl");
+        assertThat(e.getMessage()).contains("video");
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {
             "https://soundcloud.com/show/episode-1",
+            "https://m.soundcloud.com/show/episode-1",
             "https://on.soundcloud.com/AbC12",
             "https://open.spotify.com/episode/4rOoJ6Egrf8K2IrywzwOMk?si=abc",
-            "https://spotify.link/AbC12"})
-    void theLaunchSitesAcceptEveryFormOfTheirLinks(String link) {
-        launchSites().requireAllowedHost(ref(link));
+            "https://spotify.link/AbC12",
+            "https://music.youtube.com/watch?v=dQw4w9WgXcQ&list=PL1"})
+    void theLaunchAudioSitesAreAudioOnly_YouTubeMusicIncluded(String link) {
+        launchSites().requireAllowed(ref(link), Kind.AUDIO);
+        var e = assertDomainError(() -> launchSites().requireAllowed(ref(link), Kind.VIDEO), Reason.INVALID);
+        assertThat(e.fieldErrors()).containsKey("url");
+        assertThat(e.getMessage()).contains("audio");
     }
 
     @ParameterizedTest
     @ValueSource(strings = {"https://vimeo.com/1", "https://x.com/u/status/1", "https://example.com/talk.mp4",
             "https://notfacebook.com/watch?v=1", "https://fb.watch.evil.com/a", "https://spotify.link.evil.com/a"})
     void theLaunchSitesRefuseEverythingElse(String link) {
-        var e = assertDomainError(() -> launchSites().requireAllowedHost(ref(link)), Reason.INVALID);
+        var e = assertDomainError(() -> launchSites().requireAllowed(ref(link), Kind.VIDEO), Reason.INVALID);
         assertThat(e.fieldErrors()).containsKey("url");
+        assertDomainError(() -> launchSites().requireAllowed(ref(link), Kind.AUDIO), Reason.INVALID);
     }
 
     @Test
-    void aStarAcceptsEverySite() {
-        allowing("youtube.com", "*").requireAllowedHost(ref("https://vimeo.com/1"));
+    void aStarAcceptsEveryOtherSite_theAudioListStillWins() {
+        VideoService any = allowing("youtube.com", "*");
+        any.requireAllowed(ref("https://vimeo.com/1"), Kind.VIDEO);
+        any.requireAllowed(ref("https://soundcloud.com/a/b"), Kind.AUDIO);
+        assertDomainError(() -> any.requireAllowed(ref("https://soundcloud.com/a/b"), Kind.VIDEO), Reason.INVALID);
     }
 
     private VideoService launchSites() {
-        return allowing("youtube.com", "facebook.com", "instagram.com", "tiktok.com", "soundcloud.com", "spotify.com");
+        return allowing("youtube.com", "facebook.com", "instagram.com", "tiktok.com");
     }
 
     @Test
     void resolveChecksTheSiteBeforeTouchingTheDatabase() {
         assertDomainError(() -> allowing("youtube.com").resolve("https://vimeo.com/1", null), Reason.INVALID);
+        assertDomainError(() -> allowing("youtube.com").resolve("https://youtu.be/" + ID, null, Kind.AUDIO), Reason.INVALID);
         org.mockito.Mockito.verifyNoInteractions(videos, youtube);
+    }
+
+    @Test
+    void aYouTubeMusicLinkIsTheSameRowAsTheVideo() {
+        Video known = row(NOW.atOffset(ZoneOffset.UTC));
+        when(videos.findByRef("youtube", ID)).thenReturn(Optional.of(known));
+        assertThat(launchSites().resolve("https://music.youtube.com/watch?v=" + ID, null, Kind.AUDIO)).isSameAs(known);
     }
 }

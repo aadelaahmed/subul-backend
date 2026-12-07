@@ -1,5 +1,6 @@
 package app.subul.infrastructure.persistence;
 
+import java.util.ArrayList;
 import java.util.Collection;
 import java.util.List;
 import java.util.Optional;
@@ -11,6 +12,8 @@ import org.springframework.stereotype.Repository;
 import app.subul.application.catalog.ClipRepository;
 import app.subul.application.shared.Cursor;
 import app.subul.domain.catalog.ClipView;
+import app.subul.domain.catalog.LinkSites;
+import app.subul.domain.catalog.LinkSites.Kind;
 import app.subul.domain.catalog.OpenUrls;
 import app.subul.domain.catalog.RankedClip;
 import app.subul.domain.catalog.Thumbnails;
@@ -24,38 +27,76 @@ class JdbcClipRepository implements ClipRepository {
         this.jdbc = jdbc;
     }
 
+    /**
+     * {@code m} is the clip's main link (its video link, else its audio link): its picture, title and source are the
+     * clip's. {@code a} is the audio link, when there is one.
+     */
     private static final String SELECT = """
             SELECT c.id, c.title, c.summary, c.start_sec, c.end_sec, c.is_published, c.length, c.length_manual,
-                   v.id AS video_id, v.platform, v.external_id, v.url AS video_url, v.title AS video_title,
-                   v.channel_title, v.duration_sec, v.thumbnail_url,
+                   c.video_id AS clip_video_id, c.audio_id AS clip_audio_id,
+                   m.id AS main_id, m.platform, m.external_id, m.url AS main_url, m.title AS main_title,
+                   m.channel_title, m.duration_sec, m.thumbnail_url,
+                   a.platform AS audio_platform, a.external_id AS audio_external_id, a.url AS audio_url,
+                   a.duration_sec AS audio_duration_sec, a.thumbnail_url AS audio_thumbnail_url,
                    s.id AS source_id, s.name AS source_name,
                    %s AS sort_key
             FROM clips c
-            JOIN videos v ON v.id = c.video_id
-            LEFT JOIN sources s ON s.id = v.source_id
+            JOIN videos m ON m.id = COALESCE(c.video_id, c.audio_id)
+            LEFT JOIN videos a ON a.id = c.audio_id
+            LEFT JOIN sources s ON s.id = m.source_id
             """;
 
     private static final RowMapper<RankedClip> MAPPER = (rs, n) -> {
         Long sourceId = Sql.nullableLong(rs, "source_id");
+        Long videoId = Sql.nullableLong(rs, "clip_video_id");
+        Long audioId = Sql.nullableLong(rs, "clip_audio_id");
         int start = rs.getInt("start_sec");
         String platform = rs.getString("platform");
         String externalId = rs.getString("external_id");
-        String videoUrl = rs.getString("video_url");
+        List<ClipView.Link> links = new ArrayList<>();
+        if (videoId != null) {
+            links.add(link(Kind.VIDEO, platform, externalId, rs.getString("main_url"), start));
+        }
+        if (audioId != null) {
+            links.add(link(Kind.AUDIO, rs.getString("audio_platform"), rs.getString("audio_external_id"),
+                    rs.getString("audio_url"), start));
+        }
+        ClipView.Link main = links.get(0);
+        // The main link's picture and length, else the audio link's (e.g. a Facebook video beside YouTube Music).
+        String thumbnail = Thumbnails.forVideo(platform, externalId, rs.getString("thumbnail_url"));
+        Integer duration = Sql.nullableInt(rs, "duration_sec");
+        if (videoId != null && audioId != null) {
+            if (thumbnail == null) {
+                thumbnail = Thumbnails.forVideo(rs.getString("audio_platform"), rs.getString("audio_external_id"),
+                        rs.getString("audio_thumbnail_url"));
+            }
+            if (duration == null) {
+                duration = Sql.nullableInt(rs, "audio_duration_sec");
+            }
+        }
         ClipView view = new ClipView(
                 rs.getLong("id"),
                 rs.getString("title"),
                 rs.getString("summary"),
                 start,
                 Sql.nullableInt(rs, "end_sec"),
-                OpenUrls.forClip(platform, externalId, videoUrl, start),
-                OpenUrls.opensAtStart(platform, videoUrl, start),
+                main.openUrl(),
+                main.opensAtStart(),
                 rs.getString("length"),
-                new ClipView.VideoInfo(rs.getLong("video_id"), platform, rs.getString("video_title"),
-                        rs.getString("channel_title"), Sql.nullableInt(rs, "duration_sec"),
-                        Thumbnails.forVideo(platform, externalId, rs.getString("thumbnail_url"))),
-                sourceId == null ? null : new ClipView.SourceInfo(sourceId, rs.getString("source_name")));
-        return new RankedClip(view, rs.getLong("sort_key"), rs.getBoolean("is_published"), rs.getBoolean("length_manual"));
+                new ClipView.VideoInfo(rs.getLong("main_id"), platform, rs.getString("main_title"),
+                        rs.getString("channel_title"), duration, thumbnail),
+                sourceId == null ? null : new ClipView.SourceInfo(sourceId, rs.getString("source_name")),
+                List.copyOf(links));
+        return new RankedClip(view, rs.getLong("sort_key"), rs.getBoolean("is_published"), rs.getBoolean("length_manual"),
+                videoId, audioId);
     };
+
+    private static ClipView.Link link(Kind kind, String platform, String externalId, String storedUrl, int start) {
+        return new ClipView.Link(kind.value(), LinkSites.siteName(platform, storedUrl, kind),
+                OpenUrls.plain(platform, externalId, storedUrl, kind),
+                OpenUrls.forLink(platform, externalId, storedUrl, start, kind),
+                OpenUrls.opensAtStart(platform, storedUrl, start, kind));
+    }
 
     /**
      * Published clips in a bab, in the admin's order. Fetches limit + 1 rows to detect a next page.
@@ -95,7 +136,7 @@ class JdbcClipRepository implements ClipRepository {
     public List<RankedClip> pageForSource(long sourceId, Cursor after, int limit) {
         long beforeId = after == Cursor.START ? Long.MAX_VALUE : after.id();
         return jdbc.sql(SELECT.formatted("c.id") + """
-                        WHERE v.source_id = :sourceId
+                        WHERE m.source_id = :sourceId
                           AND c.is_published
                           AND c.id < :beforeId
                         ORDER BY c.id DESC
@@ -119,14 +160,17 @@ class JdbcClipRepository implements ClipRepository {
                 .query(Long.class).list();
     }
 
-    public long insert(long videoId, int startSec, Integer endSec, String title, String summary, String length,
-                       boolean lengthManual, boolean published, Long createdBy) {
+    public long insert(Long videoId, Long audioId, int startSec, Integer endSec, String title, String summary,
+                       String length, boolean lengthManual, boolean published, Long createdBy) {
         return Sql.write(() -> jdbc.sql("""
-                        INSERT INTO clips (video_id, start_sec, end_sec, title, summary, length, length_manual, is_published, created_by)
-                        VALUES (:videoId, :startSec, :endSec, :title, :summary, :length, :lengthManual, :published, :createdBy)
+                        INSERT INTO clips (video_id, audio_id, start_sec, end_sec, title, summary, length, length_manual,
+                                           is_published, created_by)
+                        VALUES (:videoId, :audioId, :startSec, :endSec, :title, :summary, :length, :lengthManual,
+                                :published, :createdBy)
                         RETURNING id
                         """)
-                .param("videoId", videoId)
+                .param("videoId", videoId, java.sql.Types.BIGINT)
+                .param("audioId", audioId, java.sql.Types.BIGINT)
                 .param("startSec", startSec)
                 .param("endSec", endSec, java.sql.Types.INTEGER)
                 .param("title", title)
@@ -138,15 +182,18 @@ class JdbcClipRepository implements ClipRepository {
                 .query(Long.class).single());
     }
 
-    public int update(long id, int startSec, Integer endSec, String title, String summary, String length,
-                      boolean lengthManual, boolean published) {
+    public int update(long id, Long videoId, Long audioId, int startSec, Integer endSec, String title, String summary,
+                      String length, boolean lengthManual, boolean published) {
         return Sql.write(() -> jdbc.sql("""
                         UPDATE clips
-                        SET start_sec = :startSec, end_sec = :endSec, title = :title, summary = :summary,
+                        SET video_id = :videoId, audio_id = :audioId,
+                            start_sec = :startSec, end_sec = :endSec, title = :title, summary = :summary,
                             length = :length, length_manual = :lengthManual, is_published = :published, updated_at = now()
                         WHERE id = :id
                         """)
                 .param("id", id)
+                .param("videoId", videoId, java.sql.Types.BIGINT)
+                .param("audioId", audioId, java.sql.Types.BIGINT)
                 .param("startSec", startSec)
                 .param("endSec", endSec, java.sql.Types.INTEGER)
                 .param("title", title)
@@ -154,6 +201,14 @@ class JdbcClipRepository implements ClipRepository {
                 .param("length", length)
                 .param("lengthManual", lengthManual)
                 .param("published", published)
+                .update());
+    }
+
+    public int setLinks(long id, Long videoId, Long audioId) {
+        return Sql.write(() -> jdbc.sql("UPDATE clips SET video_id = :videoId, audio_id = :audioId, updated_at = now() WHERE id = :id")
+                .param("id", id)
+                .param("videoId", videoId, java.sql.Types.BIGINT)
+                .param("audioId", audioId, java.sql.Types.BIGINT)
                 .update());
     }
 

@@ -26,11 +26,15 @@ public interface ClipRepository {
 
     List<Long> babIdsOf(long clipId);
 
-    long insert(long videoId, int startSec, Integer endSec, String title, String summary, String length,
+    /** {@code videoId} and {@code audioId}: the clip's links in {@code videos}; null for none, never both. */
+    long insert(Long videoId, Long audioId, int startSec, Integer endSec, String title, String summary, String length,
                 boolean lengthManual, boolean published, Long createdBy);
 
-    int update(long id, int startSec, Integer endSec, String title, String summary, String length,
-               boolean lengthManual, boolean published);
+    int update(long id, Long videoId, Long audioId, int startSec, Integer endSec, String title, String summary,
+               String length, boolean lengthManual, boolean published);
+
+    /** Only the links change. */
+    int setLinks(long id, Long videoId, Long audioId);
 
     /** The admin's pick: also marks the length as chosen by hand. */
     int setLength(long id, String length);

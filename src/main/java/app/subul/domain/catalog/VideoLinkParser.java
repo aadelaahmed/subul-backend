@@ -95,11 +95,14 @@ public final class VideoLinkParser {
 
         String youtubeId = youtubeId(host, uri.getRawPath(), query);
         if (youtubeId != null) {
+            // music.youtube.com stays itself (an audio site); every other YouTube form is youtube.com.
+            String site = host.equals("music.youtube.com") ? host : "youtube.com";
             return Optional.of(new VideoRef(VideoRef.YOUTUBE, youtubeId,
-                    "https://www.youtube.com/watch?v=" + youtubeId, start));
+                    "https://www.youtube.com/watch?v=" + youtubeId, start, site));
         }
         String normalized = normalizeOther(host, uri.getRawPath(), query);
-        return Optional.of(new VideoRef(VideoRef.OTHER, normalized, normalized, start));
+        return Optional.of(new VideoRef(VideoRef.OTHER, normalized, normalized, start,
+                HOST_ALIASES.getOrDefault(host, host)));
     }
 
     private static String youtubeId(String host, String rawPath, List<String[]> query) {

@@ -23,7 +23,7 @@ item in `qa-contract-audit.md`.
 | `SUBUL_ADMIN_EMAILS` | Your Google email (and Ahmed's) | Nobody can reach the dashboard |
 | `SUBUL_CONTACT_EMAIL` | Public contact address | `/privacy` and `/delete-account` lack the contact line Play asks for |
 | `YOUTUBE_API_KEY` | A key restricted to "YouTube Data API v3" | No titles, lengths or thumbnails from the API; end times not checked against the video length |
-| `SUBUL_VIDEO_HOSTS` | Leave as in `render.yaml` (six sites) | Set in the blueprint: to change it, edit `render.yaml` and push (a dashboard edit is overwritten on the next blueprint sync) |
+| `SUBUL_VIDEO_HOSTS`, `SUBUL_AUDIO_HOSTS` | Leave unset: video youtube, facebook, instagram, tiktok; audio soundcloud, spotify, YouTube Music | Not in `render.yaml` on purpose: add either in the dashboard (the whole comma-separated list) to accept a new site, with no push and no app release. A wrong list refuses links in the app (the field says which sites it takes) |
 | `SUBUL_API_DOCS_ENABLED` | `false` | `true` publishes every admin endpoint |
 | `SUBUL_CORS_ORIGINS` | Empty (phones need none) | A wrong value only matters for a web version |
 | `SUBUL_DAILY_REMINDER_*`, `SUBUL_SUGGEST_REMINDER_*`, `SUBUL_DAILY_BY_LENGTH`, `SUBUL_DAILY_MEDIUM_DAYS`, `SUBUL_DAILY_LONG_DAYS`, `SUBUL_DAILY_*_BODY` | Leave unset to use the defaults (daily 20:00 opening bab `tazkiya`: short most days, medium Tuesday, long Friday; suggest Tuesday/Friday 21:00), or set the wording and days you choose | Reminders show the default wording; a bad time or day number stops the server at start with a clear message |
@@ -76,17 +76,20 @@ item in `qa-contract-audit.md`.
 
 ## 2. Real links: opening the video (the part tests cannot do)
 
-Use real lessons from your channels (e.g. بودكاست وعي). Add one clip per row from the admin clip editor, starting at a known minute (e.g. 41:05), then open it as a user.
+Use real lessons from your channels (e.g. بودكاست وعي). Add one clip per row from the admin clip editor, starting at a known minute (e.g. 41:05), then open it as a user. Video sites go in **رابط الفيديو**, audio sites in **الرابط السمعي**.
 
 | Link form | Expected when opened |
 |---|---|
 | YouTube `youtube.com/watch?v=…&t=…`, `youtu.be/…?t=…` | YouTube app (or browser) **at 41:05**; button says "شاهد من الدقيقة 41:05" |
 | YouTube Shorts `youtube.com/shorts/…` | Opens the short. Check whether the start minute is kept (Shorts may ignore it) |
-| YouTube Music `music.youtube.com/watch?v=…` | Opens in YouTube at 41:05 (not the Music app; accepted) |
-| SoundCloud `soundcloud.com/…` | SoundCloud app/browser at 41:05 |
+| YouTube Music `music.youtube.com/watch?v=…` (audio field) | Opens **YouTube Music** from the beginning; button «استمع إلى التسجيل» and the note says go to 41:05. Check whether YouTube Music would honour a time: if it does, the server can add one |
+| SoundCloud `soundcloud.com/…` (audio field) | SoundCloud app/browser at 41:05; button «استمع من الدقيقة 41:05» with the headphones icon; the line under it says «يفتح في ساوند كلاود عند بداية الجزء المختار» |
 | Facebook `facebook.com/watch/?v=…`, `fb.watch/…`, `web.facebook.com/…` | Facebook opens the video **from the beginning**; button says "شاهد الفيديو" and the note says go to 41:05 |
-| Instagram reel, TikTok, Spotify episode | Same as Facebook: opens at the beginning, note shows the minute |
-| Vimeo, any other site, plain text | **Refused**: under the link field "الرابط غير مقبول…" (suggest form and clip editor), nothing saved |
+| Instagram reel, TikTok | Same as Facebook: opens at the beginning, note shows the minute |
+| Spotify episode (audio field) | Spotify from the beginning; button «استمع إلى التسجيل», the note says go to 41:05 |
+| A clip with **both** a YouTube link and a SoundCloud link | Two buttons: «شاهد من الدقيقة 41:05» (filled, play icon) and «استمع من الدقيقة 41:05» (outlined, headphones); each opens its own app. The line under them: «الفيديو على يوتيوب والصوت على ساوند كلاود، ويفتح كلاهما عند بداية الجزء المختار». Its card in the bab shows a small play icon and headphones |
+| SoundCloud in the video field, or YouTube in the audio field | **Refused** before sending: «هذا رابط سمعي من ساوند كلاود: ضعه في خانة الرابط السمعي.» (and the other way round) |
+| Vimeo, any other site, plain text | **Refused**: under the link field «رابط الفيديو غير مقبول…» (suggest form and clip editor), nothing saved |
 
 For each accepted row:
 - [ ] The right app opens (or the browser when the app is not installed).
@@ -104,6 +107,7 @@ For each accepted row:
 
 - [ ] Open a bab → **اقترح مقطعًا لهذا الباب** → form with that bab chosen.
 - [ ] Paste a YouTube link with `?t=125`: the helper says the start was found (2:05).
+- [ ] Audio only: leave **رابط الفيديو** empty, paste a SoundCloud link in **الرابط السمعي**, send → accepted; **اقتراحاتي** shows it with the headphones icon. Both fields empty → «ضع رابط الفيديو أو الرابط السمعي، أو الاثنين.» and nothing is sent.
 - [ ] Keyboard open on the small phone at the largest font: every field and **أرسل الاقتراح** can be reached by scrolling; nothing hidden behind the keyboard.
 - [ ] The reason is optional (label «لماذا يناسب هذا الباب؟ (اختياري)»): leave it empty and send → it is accepted. A Vimeo link → refused under the link field.
 - [ ] Send → success message; **اقتراحاتي** shows it as "قيد المراجعة" with the days left.
@@ -119,6 +123,8 @@ For each accepted row:
 - [ ] Show/hide one clip: in a bab, turn a clip's switch off → a normal account no longer sees it (pull to refresh or reopen the bab) and the bab's count drops; turn it on → it is back **in the same place**.
 - [ ] From the user side as admin: open a clip → the eye button (top) hides it → grey banner "مخفي عن المستخدمين"; **تراجع** in the snackbar brings it back. Hide it, go back: the clip is faded and marked in the list.
 - [ ] حسابي › **مراجعة الاقتراحات**: the suggestion from step 4 is there; **قبول** with a title → the clip appears in the bab for users; the suggester sees "قُبل". **رفض** with a note → they see the note.
+- [ ] The audio-only suggestion: **قبول** → paste a YouTube link in **رابط الفيديو** → accept → the clip has both buttons for users. A suggestion of a video we already have, sent with an audio link: **أضِفه إلى** the existing clip → that clip gains the audio button.
+- [ ] Clip editor: open a clip, add a SoundCloud link in **الرابط السمعي**, save → users see both buttons; clear **رابط الفيديو**, save → only the audio button; clear both → «ضع رابط الفيديو أو الرابط السمعي، أو الاثنين.».
 - [ ] A suggestion with no end time shows **المدة غير معروفة** in the queue. **قبول** → **افتح الرابط** opens the video; set **إلى** → the helper under the choice says «حُسب من الأوقات: …»; accept → the clip has that kind in the bab. Accepting without an end time and without a pick → «لم نعرف مدة هذا المقطع…» under the choice; pick one → it is accepted.
 - [ ] Sources: add one with a channel link, give a clip that source, delete the source → the clip stays, without a source name.
 - [ ] Length is computed, not chosen: **أضف مقطعًا** with a YouTube link from 1:00 to 3:00 → the helper says «يُحسب تلقائيًا: مقطع قصير…» and it saves with nothing picked; a Shorts link says the same. A Facebook link with no end time → «لم نعرف مدة الفيديو بعد…»; saving says «لم نعرف مدة هذا المقطع…» under the choice; pick one → it saves.

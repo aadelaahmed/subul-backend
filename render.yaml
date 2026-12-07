@@ -11,8 +11,9 @@ services:
     healthCheckPath: /actuator/health
     autoDeploy: true           # every push to main deploys, after GitHub CI passes if "wait for CI" is on
     envVars:
-      # From Neon: Connection details → "Java" (JDBC). Host and database only; user and password below.
-      # e.g. jdbc:postgresql://ep-xxx-pooler.eu-central-1.aws.neon.tech/subul?sslmode=require
+      # From Neon: Connection details → "Java" (JDBC), with "Connection pooling" OFF: the direct host, not
+      # "-pooler" (Flyway's migration lock needs a direct connection). Host and database only; user and
+      # password below. e.g. jdbc:postgresql://ep-xxx.eu-central-1.aws.neon.tech/subul?sslmode=require
       - key: SUBUL_DB_URL
         sync: false
       - key: SUBUL_DB_USER
@@ -40,9 +41,11 @@ services:
       # YouTube Data API v3 key: titles, thumbnails and lengths of videos. Optional but recommended.
       - key: YOUTUBE_API_KEY
         sync: false
-      # Sites whose links are accepted, comma-separated. "*": any http(s) link.
-      - key: SUBUL_VIDEO_HOSTS
-        value: youtube.com,facebook.com,instagram.com,tiktok.com,soundcloud.com,spotify.com
+      # Accepted sites are NOT set here, so they can change without a push: the defaults in application.yml apply
+      # (video: youtube.com,facebook.com,instagram.com,tiktok.com; audio: soundcloud.com,spotify.com,
+      # music.youtube.com). To add a site, add SUBUL_VIDEO_HOSTS or SUBUL_AUDIO_HOSTS (the whole list,
+      # comma-separated) under the service's Environment in the Render dashboard; Render restarts the server.
+      # A variable this file does not list is left alone by Blueprint syncs.
       # Swagger UI / OpenAPI JSON. Keep false in production: they list every admin endpoint.
       - key: SUBUL_API_DOCS_ENABLED
         value: "false"

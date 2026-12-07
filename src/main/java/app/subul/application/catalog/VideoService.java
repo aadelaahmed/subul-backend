@@ -1,36 +1,32 @@
 package app.subul.application.catalog;
 
-import java.net.URI;
 import java.time.Clock;
 import java.time.OffsetDateTime;
 import java.time.ZoneOffset;
-import java.util.List;
-import java.util.Locale;
-import java.util.Map;
+import java.util.Set;
 
 import org.springframework.stereotype.Service;
 
 import app.subul.domain.DomainException;
+import app.subul.domain.catalog.LinkSites;
+import app.subul.domain.catalog.LinkSites.Kind;
 import app.subul.domain.catalog.Video;
 import app.subul.domain.catalog.VideoLinkParser;
 import app.subul.domain.catalog.VideoMetadata;
 import app.subul.domain.catalog.VideoRef;
 
-/** Videos behind clips: parsing and accepting links, and finding or creating the video with its metadata. */
+/**
+ * The outside links behind clips, to watch or to listen to: parsing and accepting them, and finding or creating
+ * their row in {@code videos} with its metadata.
+ */
 @Service
 public class VideoService {
-
-    /** Short-link domains that belong to a site, so allowing the site allows them too. */
-    private static final Map<String, String> SITE_OF = Map.of(
-            "youtu.be", "youtube.com",
-            "fb.watch", "facebook.com",
-            "spotify.link", "spotify.com");
 
     private final VideoRepository videos;
     private final SourceRepository sources;
     private final VideoMetadataClient youtube;
     private final Clock clock;
-    private final List<String> allowedHosts;
+    private final LinkSites sites;
 
     public VideoService(VideoRepository videos, SourceRepository sources, VideoMetadataClient youtube, Clock clock,
                         VideoSettings settings) {
@@ -38,26 +34,45 @@ public class VideoService {
         this.sources = sources;
         this.youtube = youtube;
         this.clock = clock;
-        List<String> hosts = settings.allowedHosts() == null ? List.of() : settings.allowedHosts().stream()
-                .map(h -> h == null ? "" : h.strip().toLowerCase(Locale.ROOT))
-                .map(h -> h.startsWith("www.") ? h.substring(4) : h)
-                .filter(h -> !h.isEmpty())
-                .toList();
-        this.allowedHosts = hosts.contains("*") ? List.of() : hosts;
+        this.sites = settings.sites();
+    }
+
+    /** The accepted sites for each kind of link, as the server is set up. */
+    public LinkSites sites() {
+        return sites;
     }
 
     public static VideoRef parseOrReject(String url) {
+        return parseOrReject(url, Kind.VIDEO.field());
+    }
+
+    /** @param field where the error goes: url or audioUrl */
+    public static VideoRef parseOrReject(String url, String field) {
         return VideoLinkParser.parse(url)
-                .orElseThrow(() -> DomainException.invalid("url", "Not a valid http(s) link: " + url));
+                .orElseThrow(() -> DomainException.invalid(field, "Not a valid http(s) link: " + url));
     }
 
     /**
-     * Finds or creates the video row for a link. Calls YouTube only for new videos or videos we never
-     * got metadata for, so re-using a video costs no API quota.
+     * Parses a link and checks that its site is accepted for this kind of link (400 on {@code url} or
+     * {@code audioUrl} otherwise). Touches nothing: call it for every link before creating any row.
      */
+    public VideoRef check(String url, Kind kind) {
+        VideoRef ref = parseOrReject(url, kind.field());
+        requireAllowed(ref, kind);
+        return ref;
+    }
+
+    /** A video link: see {@link #resolve(String, Long, Kind)}. */
     public Video resolve(String url, Long sourceId) {
-        VideoRef ref = parseOrReject(url);
-        requireAllowedHost(ref);
+        return resolve(url, sourceId, Kind.VIDEO);
+    }
+
+    /**
+     * Finds or creates the row for a link. Calls YouTube only for new videos or videos we never got metadata
+     * for, so re-using a video costs no API quota. A YouTube Music link is the same row as the YouTube video.
+     */
+    public Video resolve(String url, Long sourceId, Kind kind) {
+        VideoRef ref = check(url, kind);
         if (sourceId != null && sources.findById(sourceId).isEmpty()) {
             throw DomainException.invalid("sourceId", "Unknown source " + sourceId);
         }
@@ -74,31 +89,23 @@ public class VideoService {
     }
 
     /**
-     * Rejects links from sites outside {@code app.videos.allowed-hosts} (400, {@code errors.url}).
-     * No list (or "*"): every site is allowed. "youtube.com" covers every YouTube form, youtu.be
-     * included; "facebook.com" covers fb.watch; any entry covers that site and its subdomains.
+     * Rejects a link whose site is not accepted for this kind (400 on {@code url} for a video link, on
+     * {@code audioUrl} for an audio one): a site in neither list, or an audio site in the video field and the other
+     * way round, so the person knows which field it belongs in.
      */
-    public void requireAllowedHost(VideoRef ref) {
-        if (allowedHosts.isEmpty()) {
+    public void requireAllowed(VideoRef ref, Kind kind) {
+        Set<Kind> kinds = sites.kindsOf(ref.host());
+        if (kinds.contains(kind)) {
             return;
         }
-        String rawHost = VideoRef.YOUTUBE.equals(ref.platform()) ? "youtube.com" : hostOf(ref.canonicalUrl());
-        String host = rawHost == null ? null : SITE_OF.getOrDefault(rawHost, rawHost);
-        boolean allowed = host != null && allowedHosts.stream()
-                .anyMatch(a -> host.equals(a) || host.endsWith("." + a));
-        if (!allowed) {
-            throw DomainException.invalid("url", "Links from " + rawHost + " are not accepted. Accepted sites: "
-                    + String.join(", ", allowedHosts));
+        String site = LinkSites.siteOf(ref.host());
+        if (kinds.isEmpty()) {
+            throw DomainException.invalid(kind.field(), "Links from " + site + " are not accepted. Video sites: "
+                    + String.join(", ", sites.videoHosts()) + "; audio sites: " + String.join(", ", sites.audioHosts()));
         }
-    }
-
-    private static String hostOf(String url) {
-        try {
-            String host = URI.create(url).getHost();
-            return host == null ? null : host.toLowerCase(Locale.ROOT);
-        } catch (IllegalArgumentException e) {
-            return null;
-        }
+        throw DomainException.invalid(kind.field(), kind == Kind.VIDEO
+                ? "Links from " + site + " are audio: send it as audioUrl"
+                : "Links from " + site + " are video: send it as url");
     }
 
     public Video get(long id) {

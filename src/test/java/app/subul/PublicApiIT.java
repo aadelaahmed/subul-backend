@@ -66,7 +66,7 @@ class PublicApiIT extends IntegrationTest {
         long bab = newBab(admin, true);
         String video = newVideoId();
         long a = newClip(admin, "https://youtu.be/" + video + "?si=share", 2040, bab);
-        long b = newClip(admin, "https://soundcloud.com/show/episode-1/?utm_source=x", 0, bab);
+        long b = newAudioClip(admin, "https://soundcloud.com/show/episode-1/?utm_source=x", 0, bab);
 
         Res page = get("/api/v1/babs/" + slugOf(bab) + "/clips");
         assertThat(page.status()).isEqualTo(200);
@@ -206,7 +206,7 @@ class PublicApiIT extends IntegrationTest {
 
     @Test
     void onlyTheLaunchSitesAreAcceptedByDefault() {
-        // application.yml: youtube, facebook, instagram, tiktok, soundcloud, spotify (audit P1-5).
+        // application.yml: youtube, facebook, instagram, tiktok for video; soundcloud, spotify, YouTube Music for audio (audit P1-5).
         String admin = newAdmin();
         Res vimeo = post("/api/v1/admin/videos/resolve", Map.of("url", "https://vimeo.com/1"), admin);
         assertFieldError(vimeo, "url");

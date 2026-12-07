@@ -11,7 +11,9 @@ import app.subul.domain.submission.Submission;
 /** Port: where suggestions are stored. Implemented in {@code infrastructure.persistence}. */
 public interface SubmissionRepository {
 
-    long insert(long userId, String url, String videoKey, long babId, Integer startSec, Integer endSec,
+    /** {@code url} and {@code videoKey}: the video link, or null; {@code audioUrl} and {@code audioKey}: the audio link, or null. */
+    long insert(long userId, String url, String videoKey, String audioUrl, String audioKey, long babId,
+                Integer startSec, Integer endSec,
                 String length, String reason, OffsetDateTime expiresAt);
 
     Optional<Submission> findById(long id);
@@ -29,7 +31,7 @@ public interface SubmissionRepository {
 
     List<Submission> findByStatus(String status, OffsetDateTime now, int limit);
 
-    /** Clips we already have from these videos ({@code platform:externalId} keys). */
+    /** Clips we already have with any of these links, video or audio ({@code platform:externalId} keys): one row per key matched. */
     List<ExistingClip> existingClipsFor(Collection<String> videoKeys);
 
     void markAccepted(long id, long clipId, long reviewerId, String note, OffsetDateTime now);

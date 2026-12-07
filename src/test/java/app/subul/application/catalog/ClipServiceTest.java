@@ -2,6 +2,7 @@ package app.subul.application.catalog;
 
 import static app.subul.TestFixtures.assertDomainError;
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyCollection;
 import static org.mockito.ArgumentMatchers.anyLong;
 import static org.mockito.ArgumentMatchers.eq;
@@ -43,7 +44,7 @@ class ClipServiceTest {
 
     static RankedClip ranked(long id, String length, boolean manual) {
         return new RankedClip(new ClipView(id, "Title", null, 0, null, "u", true, length,
-                new ClipView.VideoInfo(3, "youtube", "T", null, 600, null), null), 1, true, manual);
+                new ClipView.VideoInfo(3, "youtube", "T", null, 600, null), null, List.of()), 1, true, manual, 3L, null);
     }
 
     /** Length left to the server. */
@@ -58,7 +59,7 @@ class ClipServiceTest {
             return (int) ids.stream().filter(id -> Set.of(1L, 2L).contains(id)).count();
         });
         // The whole 10-minute video: medium.
-        when(clips.insert(anyLong(), eq(0), eq(null), eq("Title"), eq(null), eq("medium"), eq(false), eq(true), eq(9L))).thenReturn(5L);
+        when(clips.insert(any(), any(), eq(0), eq(null), eq("Title"), eq(null), eq("medium"), eq(false), eq(true), eq(9L))).thenReturn(5L);
         when(clips.findById(5)).thenReturn(Optional.of(ranked(5)));
         when(clips.babIdsOf(5)).thenReturn(List.of(1L, 2L));
     }
@@ -89,14 +90,14 @@ class ClipServiceTest {
     @Test
     void anyLengthIsFineWhenTheDurationIsUnknown() {
         // 4000 seconds from the end time: long, computed.
-        when(clips.insert(anyLong(), eq(5000), eq(9000), eq("Title"), eq(null), eq("long"), eq(false), eq(true), eq(9L))).thenReturn(5L);
+        when(clips.insert(any(), any(), eq(5000), eq(9000), eq("Title"), eq(null), eq("long"), eq(false), eq(true), eq(9L))).thenReturn(5L);
         service.create(NO_DURATION, fields(5000, 9000, "Title", List.of(1L)), 9L);
         verify(clips).appendToBab(5, 1);
     }
 
     @Test
     void endingExactlyAtTheEndIsFine() {
-        when(clips.insert(anyLong(), eq(0), eq(600), eq("Title"), eq(null), eq("medium"), eq(false), eq(true), eq(9L))).thenReturn(5L);
+        when(clips.insert(any(), any(), eq(0), eq(600), eq("Title"), eq(null), eq("medium"), eq(false), eq(true), eq(9L))).thenReturn(5L);
         service.create(VIDEO, fields(0, 600, "Title", List.of(1L)), 9L);
         verify(clips).appendToBab(5, 1);
     }
@@ -117,7 +118,7 @@ class ClipServiceTest {
 
         service.update(5, new ClipFields(10, 20, "New", "s", null, false, List.of(2L)));
 
-        verify(clips).update(5, 10, 20, "New", "s", "short", false, false);  // 10 seconds now: short
+        verify(clips).update(5, 3L, null, 10, 20, "New", "s", "short", false, false);  // 10 seconds now: short
         verify(clips).unlinkFromOtherBabs(eq(5L), eq(Set.of(2L)));
         verify(clips).appendToBab(5, 2);
     }
@@ -138,7 +139,7 @@ class ClipServiceTest {
         ClipService.AdminClip hidden = service.setPublished(5, false);
 
         verify(clips).setPublished(5, false);
-        verify(clips, never()).update(anyLong(), org.mockito.ArgumentMatchers.anyInt(), org.mockito.ArgumentMatchers.any(),
+        verify(clips, never()).update(anyLong(), any(), any(), org.mockito.ArgumentMatchers.anyInt(), org.mockito.ArgumentMatchers.any(),
                 org.mockito.ArgumentMatchers.any(), org.mockito.ArgumentMatchers.any(), org.mockito.ArgumentMatchers.any(),
                 org.mockito.ArgumentMatchers.anyBoolean(), org.mockito.ArgumentMatchers.anyBoolean());
         verify(clips, never()).unlinkFromOtherBabs(anyLong(), anyCollection());
@@ -149,16 +150,16 @@ class ClipServiceTest {
     @Test
     void aNewClipsLengthIsComputed_orTheAdminsPick() {
         // 2 minutes: short, computed.
-        when(clips.insert(anyLong(), eq(0), eq(120), eq("Title"), eq(null), eq("short"), eq(false), eq(true), eq(9L))).thenReturn(5L);
+        when(clips.insert(any(), any(), eq(0), eq(120), eq("Title"), eq(null), eq("short"), eq(false), eq(true), eq(9L))).thenReturn(5L);
         service.create(VIDEO, fields(0, 120, "Title", List.of(1L)), 9L);
         verify(clips).appendToBab(5, 1);
         // The admin picked medium for 20 minutes: what the times give, so not marked as theirs.
-        when(clips.insert(anyLong(), eq(0), eq(1200), eq("Title"), eq(null), eq("medium"), eq(false), eq(true), eq(9L))).thenReturn(6L);
+        when(clips.insert(any(), any(), eq(0), eq(1200), eq("Title"), eq(null), eq("medium"), eq(false), eq(true), eq(9L))).thenReturn(6L);
         when(clips.findById(6)).thenReturn(Optional.of(ranked(6)));
         service.create(NO_DURATION, new ClipFields(0, 1200, "Title", null, "medium", true, List.of(1L)), 9L);
         verify(clips).appendToBab(6, 1);
         // Long for 2 minutes: the admin's own call, kept and marked.
-        when(clips.insert(anyLong(), eq(0), eq(120), eq("Title"), eq(null), eq("long"), eq(true), eq(true), eq(9L))).thenReturn(7L);
+        when(clips.insert(any(), any(), eq(0), eq(120), eq("Title"), eq(null), eq("long"), eq(true), eq(true), eq(9L))).thenReturn(7L);
         when(clips.findById(7)).thenReturn(Optional.of(ranked(7)));
         service.create(VIDEO, new ClipFields(0, 120, "Title", null, "long", true, List.of(1L)), 9L);
         verify(clips).appendToBab(7, 1);
@@ -166,9 +167,9 @@ class ClipServiceTest {
 
     @Test
     void aShortsLinkIsShortWhateverTheTimes() {
-        when(clips.insert(anyLong(), eq(0), eq(null), eq("Title"), eq(null), eq("short"), eq(false), eq(true), eq(9L))).thenReturn(8L);
+        when(clips.insert(any(), any(), eq(0), eq(null), eq("Title"), eq(null), eq("short"), eq(false), eq(true), eq(9L))).thenReturn(8L);
         when(clips.findById(8)).thenReturn(Optional.of(ranked(8)));
-        service.create(VIDEO, fields(0, null, "Title", List.of(1L)), 9L, "https://www.youtube.com/shorts/dQw4w9WgXcQ");
+        service.create(ClipService.Links.videoOnly(VIDEO), fields(0, null, "Title", List.of(1L)), 9L, "https://www.youtube.com/shorts/dQw4w9WgXcQ");
         verify(clips).appendToBab(8, 1);
     }
 
@@ -177,7 +178,7 @@ class ClipServiceTest {
         assertDomainError(() -> service.create(NO_DURATION, fields(0, null, "Title", List.of(1L)), 9L), Reason.INVALID);
         assertDomainError(() -> service.create(VIDEO, new ClipFields(0, 120, "Title", null, "tiny", true, List.of(1L)), 9L),
                 Reason.INVALID);
-        verify(clips, never()).insert(anyLong(), org.mockito.ArgumentMatchers.anyInt(), org.mockito.ArgumentMatchers.any(), org.mockito.ArgumentMatchers.any(), org.mockito.ArgumentMatchers.any(), org.mockito.ArgumentMatchers.any(),
+        verify(clips, never()).insert(any(), any(), org.mockito.ArgumentMatchers.anyInt(), org.mockito.ArgumentMatchers.any(), org.mockito.ArgumentMatchers.any(), org.mockito.ArgumentMatchers.any(), org.mockito.ArgumentMatchers.any(),
                 org.mockito.ArgumentMatchers.anyBoolean(), org.mockito.ArgumentMatchers.anyBoolean(), org.mockito.ArgumentMatchers.any());
     }
 
@@ -185,12 +186,12 @@ class ClipServiceTest {
     void updateCanChangeTheLength_andTheAdminsPickSticks() {
         when(videos.get(3)).thenReturn(VIDEO);
         service.update(5, new ClipFields(0, 600, "T", null, "short", true, List.of(1L)));
-        verify(clips).update(5, 0, 600, "T", null, "short", true, true);
+        verify(clips).update(5, 3L, null, 0, 600, "T", null, "short", true, true);
 
         // Picked by hand earlier: new times keep it.
         when(clips.findById(5)).thenReturn(Optional.of(ranked(5, "short", true)));
         service.update(5, new ClipFields(60, 600, "T", null, "short", true, List.of(1L)));
-        verify(clips).update(5, 60, 600, "T", null, "short", true, true);
+        verify(clips).update(5, 3L, null, 60, 600, "T", null, "short", true, true);
     }
 
     @Test
@@ -198,7 +199,7 @@ class ClipServiceTest {
         when(videos.get(3)).thenReturn(VIDEO);
         when(clips.findById(5)).thenReturn(Optional.of(ranked(5, "medium", false)));
         service.update(5, new ClipFields(0, 60, "T", null, "medium", true, List.of(1L)));
-        verify(clips).update(5, 0, 60, "T", null, "short", false, true);
+        verify(clips).update(5, 3L, null, 0, 60, "T", null, "short", false, true);
     }
 
     @Test
@@ -210,5 +211,66 @@ class ClipServiceTest {
         assertDomainError(() -> service.setLength(5, "tiny"), Reason.INVALID);
         assertDomainError(() -> service.setLength(5, null), Reason.INVALID);
         assertDomainError(() -> service.setLength(404, "long"), Reason.NOT_FOUND);
+    }
+
+    // ---------- video and audio links ----------
+
+    /** A 9-minute SoundCloud episode (as if its length were known) and one with no length. */
+    static final Video SOUND = new Video(6, "other", "https://soundcloud.com/a/b", "https://soundcloud.com/a/b", null, null,
+            540, null, null, null);
+    static final Video SOUND_NO_LENGTH = new Video(7, "other", "https://soundcloud.com/a/c", "https://soundcloud.com/a/c",
+            null, null, null, null, null, null);
+
+    @Test
+    void anAudioOnlyClipIsStoredWithNoVideo() {
+        when(clips.insert(eq(null), eq(6L), eq(0), eq(null), eq("Title"), eq(null), eq("medium"), eq(false), eq(true), eq(9L)))
+                .thenReturn(5L);
+        service.create(new ClipService.Links(null, SOUND), fields(0, null, "Title", List.of(1L)), 9L);
+        verify(clips).appendToBab(5, 1);
+    }
+
+    @Test
+    void bothLinks_theLengthComesFromWhicheverIsKnown_andTheTimesMustFitBoth() {
+        // The video's length is unknown (a Facebook video, say): the audio link's 9 minutes give medium.
+        when(clips.insert(eq(4L), eq(6L), eq(0), eq(null), eq("Title"), eq(null), eq("medium"), eq(false), eq(true), eq(9L)))
+                .thenReturn(5L);
+        service.create(new ClipService.Links(NO_DURATION, SOUND), fields(0, null, "Title", List.of(1L)), 9L);
+        verify(clips).appendToBab(5, 1);
+        // One time span for both: it may not run past the end of the shorter one.
+        assertDomainError(() -> service.create(new ClipService.Links(VIDEO, SOUND), fields(0, 570, "Title", List.of(1L)), 9L),
+                Reason.INVALID);
+    }
+
+    @Test
+    void aClipWithNoLinkIsRefused() {
+        var e = assertDomainError(() -> service.create(new ClipService.Links(null, null), fields(0, 60, "Title", List.of(1L)), 9L),
+                Reason.INVALID);
+        assertThat(e.fieldErrors()).containsKey("url");
+    }
+
+    @Test
+    void anAudioLinkWithNoLengthNeedsAnEndTimeOrAPick() {
+        assertDomainError(() -> service.create(new ClipService.Links(null, SOUND_NO_LENGTH), fields(0, null, "Title", List.of(1L)), 9L),
+                Reason.INVALID);
+    }
+
+    @Test
+    void attachingASuggestionAddsOnlyTheLinkTheClipLacks() {
+        when(clips.findById(5)).thenReturn(Optional.of(ranked(5)));  // video 3, no audio
+        when(videos.get(3)).thenReturn(VIDEO);
+
+        service.addMissingLinks(5, new ClipService.Links(NO_DURATION, SOUND));
+
+        verify(clips).setLinks(5, 3L, 6L);  // its own video link stays; the audio link is added
+    }
+
+    @Test
+    void nothingToAddChangesNothing() {
+        when(clips.findById(5)).thenReturn(Optional.of(ranked(5)));
+        when(videos.get(3)).thenReturn(VIDEO);
+
+        service.addMissingLinks(5, new ClipService.Links(NO_DURATION, null));
+
+        verify(clips, never()).setLinks(anyLong(), any(), any());
     }
 }

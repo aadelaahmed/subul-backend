@@ -34,6 +34,7 @@ import app.subul.domain.catalog.Bab;
 import app.subul.domain.catalog.ClipLengths;
 import app.subul.domain.catalog.ClipView;
 import app.subul.domain.catalog.LengthBands;
+import app.subul.domain.catalog.LinkSites.Kind;
 import app.subul.domain.catalog.Video;
 import app.subul.domain.submission.ExistingClip;
 import app.subul.domain.submission.Submission;
@@ -56,7 +57,7 @@ class SubmissionServiceTest {
             new ClipLengths(new LengthBands(8, 45)), TestFixtures.submissionSettings(3), Clock.fixed(NOW_INSTANT, ZoneOffset.UTC));
 
     static Submission row(long id, String key, String status, OffsetDateTime expiresAt, OffsetDateTime createdAt) {
-        return new Submission(id, USER, "Ali", "https://youtu.be/" + ID + "?t=90", key, 1, "التوبة",
+        return new Submission(id, USER, "Ali", "https://youtu.be/" + ID + "?t=90", key, null, null, 1, "التوبة",
                 90, null, "long", REASON, status, createdAt, expiresAt, null, null, null, null);
     }
 
@@ -70,7 +71,7 @@ class SubmissionServiceTest {
 
     static ClipService.AdminClip clip(long id, long videoId) {
         return new ClipService.AdminClip(new ClipView(id, "T", null, 0, null, "u", true, "long",
-                new ClipView.VideoInfo(videoId, "youtube", "T", null, 3600, null), null), true, List.of(1L));
+                new ClipView.VideoInfo(videoId, "youtube", "T", null, 3600, null), null, List.of()), true, List.of(1L));
     }
 
     @BeforeEach
@@ -80,7 +81,7 @@ class SubmissionServiceTest {
         when(babs.findById(2)).thenReturn(Optional.of(new Bab(2, "hidden", "H", null, 2, false, 0, 0, 0)));
         when(babs.findById(3)).thenReturn(Optional.empty());
         when(submissions.countByUserSince(eq(USER), any())).thenReturn(0);
-        when(submissions.insert(anyLong(), anyString(), anyString(), anyLong(), any(), any(), any(), any(), any()))
+        when(submissions.insert(anyLong(), any(), any(), any(), any(), anyLong(), any(), any(), any(), any(), any()))
                 .thenReturn(100L);
         when(submissions.findById(100)).thenReturn(Optional.of(pending(100)));
     }
@@ -90,77 +91,77 @@ class SubmissionServiceTest {
     @Test
     void takesTheStartTimeFromTheLinkAndExpiresInSevenDays() {
         service.submit(USER, new SubmissionService.NewSubmission(
-                "  https://www.youtube.com/watch?v=" + ID + "&t=90  ", 1, null, null, "  " + REASON + "  "));
+                "  https://www.youtube.com/watch?v=" + ID + "&t=90  ", null, 1, null, null, "  " + REASON + "  "));
 
         // No end time: the length waits for the admin.
-        verify(submissions).insert(USER, "https://www.youtube.com/watch?v=" + ID + "&t=90", KEY, 1L, 90, null,
+        verify(submissions).insert(USER, "https://www.youtube.com/watch?v=" + ID + "&t=90", KEY, null, null, 1L, 90, null,
                 null, REASON, NOW.plusDays(7));
     }
 
     @Test
     void anExplicitStartWinsOverTheLink() {
-        service.submit(USER, new SubmissionService.NewSubmission("https://youtu.be/" + ID + "?t=90", 1, 30, 120, REASON));
-        verify(submissions).insert(eq(USER), anyString(), eq(KEY), eq(1L), eq(30), eq(120), eq("short"), eq(REASON), any());
+        service.submit(USER, new SubmissionService.NewSubmission("https://youtu.be/" + ID + "?t=90", null, 1, 30, 120, REASON));
+        verify(submissions).insert(eq(USER), anyString(), eq(KEY), isNull(), isNull(), eq(1L), eq(30), eq(120), eq("short"), eq(REASON), any());
     }
 
     @Test
     void theLengthIsComputed_aShortsLinkIsShort() {
         service.submit(USER, new SubmissionService.NewSubmission(
-                "https://www.youtube.com/shorts/" + ID, 1, null, null, REASON));
-        verify(submissions).insert(eq(USER), eq("https://www.youtube.com/shorts/" + ID), eq(KEY), eq(1L), isNull(),
+                "https://www.youtube.com/shorts/" + ID, null, 1, null, null, REASON));
+        verify(submissions).insert(eq(USER), eq("https://www.youtube.com/shorts/" + ID), eq(KEY), isNull(), isNull(), eq(1L), isNull(),
                 isNull(), eq("short"), eq(REASON), any());
     }
 
     @Test
     void suggestingNeverCallsYouTube_theLengthComesFromWhatTheUserTyped() {
-        service.submit(USER, new SubmissionService.NewSubmission("https://youtu.be/" + ID, 1, 60, 60 + 20 * 60, REASON));
-        verify(submissions).insert(eq(USER), anyString(), eq(KEY), eq(1L), eq(60), eq(1260), eq("medium"), eq(REASON), any());
-        service.submit(USER, new SubmissionService.NewSubmission("https://www.facebook.com/watch/?v=1", 1, null, null, REASON));
-        verify(submissions).insert(eq(USER), anyString(), anyString(), eq(1L), isNull(), isNull(), isNull(), eq(REASON), any());
-        verify(videos, never()).resolve(anyString(), any());
+        service.submit(USER, new SubmissionService.NewSubmission("https://youtu.be/" + ID, null, 1, 60, 60 + 20 * 60, REASON));
+        verify(submissions).insert(eq(USER), anyString(), eq(KEY), isNull(), isNull(), eq(1L), eq(60), eq(1260), eq("medium"), eq(REASON), any());
+        service.submit(USER, new SubmissionService.NewSubmission("https://www.facebook.com/watch/?v=1", null, 1, null, null, REASON));
+        verify(submissions).insert(eq(USER), anyString(), anyString(), isNull(), isNull(), eq(1L), isNull(), isNull(), isNull(), eq(REASON), any());
+        verify(videos, never()).resolve(anyString(), any(), any());
     }
 
     @Test
     void theReasonIsOptional_blankIsStoredAsNone() {
-        service.submit(USER, new SubmissionService.NewSubmission("https://youtu.be/" + ID, 1, null, null, "   "));
-        service.submit(USER, new SubmissionService.NewSubmission("https://youtu.be/" + ID, 1, null, null, null));
+        service.submit(USER, new SubmissionService.NewSubmission("https://youtu.be/" + ID, null, 1, null, null, "   "));
+        service.submit(USER, new SubmissionService.NewSubmission("https://youtu.be/" + ID, null, 1, null, null, null));
         verify(submissions, org.mockito.Mockito.times(2))
-                .insert(eq(USER), anyString(), eq(KEY), eq(1L), any(), any(), any(), isNull(), any());
-        service.submit(USER, new SubmissionService.NewSubmission("https://youtu.be/" + ID, 1, null, null, " ok "));
-        verify(submissions).insert(eq(USER), anyString(), eq(KEY), eq(1L), any(), any(), any(), eq("ok"), any());
+                .insert(eq(USER), anyString(), eq(KEY), isNull(), isNull(), eq(1L), any(), any(), any(), isNull(), any());
+        service.submit(USER, new SubmissionService.NewSubmission("https://youtu.be/" + ID, null, 1, null, null, " ok "));
+        verify(submissions).insert(eq(USER), anyString(), eq(KEY), isNull(), isNull(), eq(1L), any(), any(), any(), eq("ok"), any());
     }
 
     @Test
     void rejectsBadLinksAndUnknownOrHiddenAbwab() {
-        assertDomainError(() -> service.submit(USER, new SubmissionService.NewSubmission("not a link", 1, null, null, REASON)),
+        assertDomainError(() -> service.submit(USER, new SubmissionService.NewSubmission("not a link", null, 1, null, null, REASON)),
                 Reason.INVALID);
-        assertDomainError(() -> service.submit(USER, new SubmissionService.NewSubmission("https://youtu.be/" + ID, 2, null, null, REASON)),
+        assertDomainError(() -> service.submit(USER, new SubmissionService.NewSubmission("https://youtu.be/" + ID, null, 2, null, null, REASON)),
                 Reason.INVALID);
-        assertDomainError(() -> service.submit(USER, new SubmissionService.NewSubmission("https://youtu.be/" + ID, 3, null, null, REASON)),
+        assertDomainError(() -> service.submit(USER, new SubmissionService.NewSubmission("https://youtu.be/" + ID, null, 3, null, null, REASON)),
                 Reason.INVALID);
     }
 
     @Test
     void rejectsAnEndBeforeTheStart() {
         assertDomainError(() -> service.submit(USER, new SubmissionService.NewSubmission(
-                "https://youtu.be/" + ID, 1, 100, 100, REASON)), Reason.INVALID);
+                "https://youtu.be/" + ID, null, 1, 100, 100, REASON)), Reason.INVALID);
         // The start can come from the link too.
         assertDomainError(() -> service.submit(USER, new SubmissionService.NewSubmission(
-                "https://youtu.be/" + ID + "?t=300", 1, null, 200, REASON)), Reason.INVALID);
+                "https://youtu.be/" + ID + "?t=300", null, 1, null, 200, REASON)), Reason.INVALID);
     }
 
     @Test
     void enforcesTheDailyLimit() {
         when(submissions.countByUserSince(USER, NOW.minusDays(1))).thenReturn(3);
         assertDomainError(() -> service.submit(USER, new SubmissionService.NewSubmission(
-                "https://youtu.be/" + ID, 1, null, null, REASON)), Reason.LIMIT_REACHED);
+                "https://youtu.be/" + ID, null, 1, null, null, REASON)), Reason.LIMIT_REACHED);
     }
 
     @Test
     void aDeletedAccountMustSignInAgain() {
         when(users.findById(USER)).thenReturn(Optional.empty());
         assertDomainError(() -> service.submit(USER, new SubmissionService.NewSubmission(
-                "https://youtu.be/" + ID, 1, null, null, REASON)), Reason.UNAUTHENTICATED);
+                "https://youtu.be/" + ID, null, 1, null, null, REASON)), Reason.UNAUTHENTICATED);
     }
 
     // ---------- accept / reject ----------
@@ -169,13 +170,13 @@ class SubmissionServiceTest {
     void acceptCreatesAClipWithTheUsersTimesAndBab() {
         when(submissions.findByIdForUpdate(50)).thenReturn(Optional.of(pending(50)));
         when(submissions.findById(50)).thenReturn(Optional.of(pending(50)));
-        when(videos.resolve(anyString(), isNull())).thenReturn(video(ID));
-        when(clips.create(any(), any(), eq(ADMIN), any())).thenReturn(clip(42, 3));
+        when(videos.resolve(anyString(), isNull(), eq(Kind.VIDEO))).thenReturn(video(ID));
+        when(clips.create(any(ClipService.Links.class), any(), eq(ADMIN), any(), any())).thenReturn(clip(42, 3));
 
-        service.accept(50, ADMIN, new SubmissionService.Acceptance(null, "عنوان", null, null, null, null, null, null, " شكرا "));
+        service.accept(50, ADMIN, new SubmissionService.Acceptance(null, null, null, "عنوان", null, null, null, null, null, null, " شكرا "));
 
         ArgumentCaptor<ClipService.ClipFields> fields = ArgumentCaptor.forClass(ClipService.ClipFields.class);
-        verify(clips).create(eq(video(ID)), fields.capture(), eq(ADMIN), eq("https://youtu.be/" + ID + "?t=90"));
+        verify(clips).create(eq(ClipService.Links.videoOnly(video(ID))), fields.capture(), eq(ADMIN), eq("https://youtu.be/" + ID + "?t=90"), isNull());
         // No length from the admin: computed from the final times when the clip is made.
         assertThat(fields.getValue()).isEqualTo(new ClipService.ClipFields(90, null, "عنوان", null, null, true, List.of(1L)));
         verify(submissions).markAccepted(50, 42, ADMIN, "شكرا", NOW);
@@ -185,13 +186,13 @@ class SubmissionServiceTest {
     void theAdminCanChangeTheLengthWhenAccepting() {
         when(submissions.findByIdForUpdate(50)).thenReturn(Optional.of(pending(50)));
         when(submissions.findById(50)).thenReturn(Optional.of(pending(50)));
-        when(videos.resolve(anyString(), isNull())).thenReturn(video(ID));
-        when(clips.create(any(), any(), eq(ADMIN), any())).thenReturn(clip(42, 3));
+        when(videos.resolve(anyString(), isNull(), eq(Kind.VIDEO))).thenReturn(video(ID));
+        when(clips.create(any(ClipService.Links.class), any(), eq(ADMIN), any(), any())).thenReturn(clip(42, 3));
 
-        service.accept(50, ADMIN, new SubmissionService.Acceptance(null, "عنوان", null, null, null, "medium", null, null, null));
+        service.accept(50, ADMIN, new SubmissionService.Acceptance(null, null, null, "عنوان", null, null, null, "medium", null, null, null));
 
         ArgumentCaptor<ClipService.ClipFields> fields = ArgumentCaptor.forClass(ClipService.ClipFields.class);
-        verify(clips).create(any(), fields.capture(), eq(ADMIN), any());
+        verify(clips).create(any(ClipService.Links.class), fields.capture(), eq(ADMIN), any(), any());
         assertThat(fields.getValue().length()).isEqualTo("medium");
     }
 
@@ -199,24 +200,23 @@ class SubmissionServiceTest {
     void acceptOntoAnExistingClipOfTheSameVideo() {
         when(submissions.findByIdForUpdate(50)).thenReturn(Optional.of(pending(50)));
         when(submissions.findById(50)).thenReturn(Optional.of(pending(50)));
-        when(clips.get(42)).thenReturn(clip(42, 3));
+        when(clips.links(42)).thenReturn(ClipService.Links.videoOnly(video(ID)));
         when(videos.get(3)).thenReturn(video(ID));
 
-        service.accept(50, ADMIN, new SubmissionService.Acceptance(42L, null, null, null, null, null, List.of(1L, 2L), null, null));
+        service.accept(50, ADMIN, new SubmissionService.Acceptance(42L, null, null, null, null, null, null, null, List.of(1L, 2L), null, null));
 
         verify(clips).addToBabs(42, List.of(1L, 2L));
-        verify(clips, never()).create(any(), any(), any(), any());
+        verify(clips, never()).create(any(ClipService.Links.class), any(), any(), any(String[].class));
         verify(submissions).markAccepted(50, 42, ADMIN, null, NOW);
     }
 
     @Test
     void refusesAnExistingClipFromAnotherVideo() {
         when(submissions.findByIdForUpdate(50)).thenReturn(Optional.of(pending(50)));
-        when(clips.get(42)).thenReturn(clip(42, 3));
-        when(videos.get(3)).thenReturn(video("AAAAAAAAAAA"));
+        when(clips.links(42)).thenReturn(ClipService.Links.videoOnly(video("AAAAAAAAAAA")));
 
         assertDomainError(() -> service.accept(50, ADMIN,
-                new SubmissionService.Acceptance(42L, null, null, null, null, null, null, null, null)), Reason.INVALID);
+                new SubmissionService.Acceptance(42L, null, null, null, null, null, null, null, null, null, null)), Reason.INVALID);
         verify(submissions, never()).markAccepted(anyLong(), anyLong(), anyLong(), any(), any());
     }
 
@@ -224,7 +224,7 @@ class SubmissionServiceTest {
     void aNewClipNeedsATitle() {
         when(submissions.findByIdForUpdate(50)).thenReturn(Optional.of(pending(50)));
         assertDomainError(() -> service.accept(50, ADMIN,
-                new SubmissionService.Acceptance(null, " ", null, null, null, null, null, null, null)), Reason.INVALID);
+                new SubmissionService.Acceptance(null, null, null, " ", null, null, null, null, null, null, null)), Reason.INVALID);
     }
 
     @Test
@@ -232,7 +232,7 @@ class SubmissionServiceTest {
         when(submissions.findByIdForUpdate(404)).thenReturn(Optional.empty());
         when(submissions.findByIdForUpdate(51)).thenReturn(Optional.of(row(51, KEY, "accepted", NOW.plusDays(1), NOW)));
         when(submissions.findByIdForUpdate(52)).thenReturn(Optional.of(row(52, KEY, "pending", NOW.minusMinutes(1), NOW.minusDays(8))));
-        var accept = new SubmissionService.Acceptance(null, "T", null, null, null, null, null, null, null);
+        var accept = new SubmissionService.Acceptance(null, null, null, "T", null, null, null, null, null, null, null);
 
         assertDomainError(() -> service.accept(404, ADMIN, accept), Reason.NOT_FOUND);
         assertDomainError(() -> service.accept(51, ADMIN, accept), Reason.CONFLICT);
@@ -247,6 +247,133 @@ class SubmissionServiceTest {
         when(submissions.findById(50)).thenReturn(Optional.of(pending(50)));
         service.reject(50, ADMIN, "  مكرر  ");
         verify(submissions).markRejected(50, ADMIN, "مكرر", NOW);
+    }
+
+    // ---------- video and audio links ----------
+
+    static final String SOUND_URL = "https://soundcloud.com/show/episode-1";
+    static final String SOUND_KEY = "other:" + SOUND_URL;
+
+    static Video sound() {
+        return new Video(6, "other", SOUND_URL, SOUND_URL, null, null, null, null, null, null);
+    }
+
+    static Submission audioOnly(long id) {
+        return new Submission(id, USER, "Ali", null, null, SOUND_URL, SOUND_KEY, 1, "التوبة", null, 600, "medium",
+                null, "pending", NOW.minusDays(1), NOW.plusDays(6), null, null, null, null);
+    }
+
+    @Test
+    void anAudioLinkAloneIsEnough() {
+        service.submit(USER, new SubmissionService.NewSubmission(null, "  " + SOUND_URL + "#t=1:30 ", 1, null, 600, null));
+        // The time in the audio link is the start when the video link gives none.
+        verify(submissions).insert(eq(USER), isNull(), isNull(), eq(SOUND_URL + "#t=1:30"), eq(SOUND_KEY), eq(1L), eq(90),
+                eq(600), eq("medium"), isNull(), any());
+    }
+
+    @Test
+    void bothLinksAreKept_theVideoLinksTimeWins() {
+        service.submit(USER, new SubmissionService.NewSubmission("https://youtu.be/" + ID + "?t=30", SOUND_URL + "#t=1:30", 1,
+                null, null, null));
+        verify(submissions).insert(eq(USER), eq("https://youtu.be/" + ID + "?t=30"), eq(KEY), eq(SOUND_URL + "#t=1:30"),
+                eq(SOUND_KEY), eq(1L), eq(30), isNull(), isNull(), isNull(), any());
+    }
+
+    @Test
+    void noLinkAtAllIsRefusedOnTheUrlField() {
+        var e = assertDomainError(() -> service.submit(USER, new SubmissionService.NewSubmission(" ", null, 1, null, null, null)),
+                Reason.INVALID);
+        assertThat(e.fieldErrors()).containsKey("url");
+        verify(submissions, never()).insert(anyLong(), any(), any(), any(), any(), anyLong(), any(), any(), any(), any(), any());
+    }
+
+    @Test
+    void aBadAudioLinkIsReportedOnAudioUrl() {
+        var e = assertDomainError(() -> service.submit(USER, new SubmissionService.NewSubmission(
+                "https://youtu.be/" + ID, "not a link", 1, null, null, null)), Reason.INVALID);
+        assertThat(e.fieldErrors()).containsKey("audioUrl");
+    }
+
+    @Test
+    void eachLinkIsCheckedForItsOwnKind() {
+        service.submit(USER, new SubmissionService.NewSubmission("https://youtu.be/" + ID, SOUND_URL, 1, null, null, null));
+        verify(videos).requireAllowed(org.mockito.ArgumentMatchers.argThat(r -> r.key().equals(KEY)), eq(Kind.VIDEO));
+        verify(videos).requireAllowed(org.mockito.ArgumentMatchers.argThat(r -> r.key().equals(SOUND_KEY)), eq(Kind.AUDIO));
+    }
+
+    @Test
+    void theAdminCanAddAnAudioLinkWhileAccepting() {
+        when(submissions.findByIdForUpdate(50)).thenReturn(Optional.of(pending(50)));
+        when(submissions.findById(50)).thenReturn(Optional.of(pending(50)));
+        when(videos.resolve(anyString(), isNull(), eq(Kind.VIDEO))).thenReturn(video(ID));
+        when(videos.resolve(eq(SOUND_URL), isNull(), eq(Kind.AUDIO))).thenReturn(sound());
+        when(clips.create(any(ClipService.Links.class), any(), eq(ADMIN), any(), any())).thenReturn(clip(42, 3));
+
+        service.accept(50, ADMIN, new SubmissionService.Acceptance(null, null, SOUND_URL, "عنوان", null, null, null, null,
+                null, null, null));
+
+        verify(clips).create(eq(new ClipService.Links(video(ID), sound())), any(), eq(ADMIN),
+                eq("https://youtu.be/" + ID + "?t=90"), isNull());
+    }
+
+    @Test
+    void theAdminCanDropTheVideoLinkButNotEveryLink() {
+        when(submissions.findByIdForUpdate(50)).thenReturn(Optional.of(pending(50)));
+        when(submissions.findById(50)).thenReturn(Optional.of(pending(50)));
+        when(videos.resolve(eq(SOUND_URL), isNull(), eq(Kind.AUDIO))).thenReturn(sound());
+        when(clips.create(any(ClipService.Links.class), any(), eq(ADMIN), any(), any())).thenReturn(clip(42, 3));
+
+        service.accept(50, ADMIN, new SubmissionService.Acceptance(null, "", SOUND_URL, "عنوان", null, null, null, null,
+                null, null, null));
+        verify(clips).create(eq(new ClipService.Links(null, sound())), any(), eq(ADMIN), any(), any());
+
+        var e = assertDomainError(() -> service.accept(50, ADMIN, new SubmissionService.Acceptance(null, " ", null, "عنوان",
+                null, null, null, null, null, null, null)), Reason.INVALID);
+        assertThat(e.fieldErrors()).containsKey("url");
+    }
+
+    @Test
+    void attachingAnAudioSuggestionToAClipAddsTheAudioLinkItLacks() {
+        Submission both = new Submission(50, USER, "Ali", "https://youtu.be/" + ID, KEY, SOUND_URL, SOUND_KEY, 1, "التوبة",
+                null, null, null, null, "pending", NOW.minusDays(1), NOW.plusDays(6), null, null, null, null);
+        when(submissions.findByIdForUpdate(50)).thenReturn(Optional.of(both));
+        when(submissions.findById(50)).thenReturn(Optional.of(both));
+        when(clips.links(42)).thenReturn(ClipService.Links.videoOnly(video(ID)));
+        when(videos.resolve(eq(SOUND_URL), isNull(), eq(Kind.AUDIO))).thenReturn(sound());
+
+        service.accept(50, ADMIN, new SubmissionService.Acceptance(42L, null, null, null, null, null, null, null, null,
+                null, null));
+
+        verify(clips).addMissingLinks(42, new ClipService.Links(null, sound()));
+        verify(videos, never()).resolve(anyString(), any(), eq(Kind.VIDEO));  // the clip keeps its own video link
+    }
+
+    @Test
+    void anAudioSuggestionMatchesAClipByItsAudioLink() {
+        when(submissions.findByIdForUpdate(51)).thenReturn(Optional.of(audioOnly(51)));
+        when(submissions.findById(51)).thenReturn(Optional.of(audioOnly(51)));
+        when(clips.links(42)).thenReturn(new ClipService.Links(video(ID), sound()));
+
+        service.accept(51, ADMIN, new SubmissionService.Acceptance(42L, null, null, null, null, null, null, null, null,
+                null, null));
+
+        verify(clips).addToBabs(42, List.of(1L));
+        verify(clips, never()).addMissingLinks(anyLong(), any());
+        verify(submissions).markAccepted(51, 42, ADMIN, null, NOW);
+    }
+
+    @Test
+    void audioOnlySuggestionsAreGroupedByTheirAudioLink() {
+        when(submissions.findByStatus("pending", NOW, 500)).thenReturn(List.of(audioOnly(1), audioOnly(2), pending(3)));
+        when(submissions.existingClipsFor(any())).thenReturn(List.of(new ExistingClip(SOUND_KEY, 42, "Clip"),
+                new ExistingClip(KEY, 42, "Clip")));
+
+        List<SubmissionService.ReviewGroup> groups = service.reviewQueue("pending");
+
+        assertThat(groups).extracting(SubmissionService.ReviewGroup::videoKey).containsExactly(KEY, SOUND_KEY);
+        assertThat(groups.get(1).count()).isEqualTo(2);
+        assertThat(groups.get(1).existingClips()).extracting(ExistingClip::clipId).containsExactly(42L);
+        assertThat(groups.get(0).existingClips()).extracting(ExistingClip::clipId).containsExactly(42L);  // listed once
     }
 
     // ---------- review queue ----------

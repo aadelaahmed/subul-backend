@@ -102,3 +102,56 @@ Content-Type: application/json
 ### 11. The user's suggestions
 GET {{base}}/me/submissions
 Authorization: Bearer {{user}}
+
+### ---------- Audio links: a clip has a video link (url, to watch), an audio link (audioUrl, to listen to), or both ----------
+
+### 12. Which sites go in which field (public; the app reads it at start). ["*"] = any site.
+GET {{base}}/link-sites
+
+### 13. A user suggests an audio link alone (SoundCloud; #t=1:30 is the start). A SoundCloud link sent as "url"
+### is refused on errors.url ("... are audio: send it as audioUrl"); a YouTube link sent as "audioUrl" on errors.audioUrl.
+POST {{base}}/submissions
+Authorization: Bearer {{user}}
+Content-Type: application/json
+
+{ "audioUrl": "https://soundcloud.com/subul-demo/episode-1#t=1:30", "babId": 1, "endSec": 600 }
+
+### 14. Accept it (suggestion 3 on a fresh database) and add the video link while accepting.
+### "url" / "audioUrl": omitted keeps the user's link, "" drops it, a link replaces or adds it; at least one must remain.
+POST {{base}}/admin/submissions/3/accept
+Authorization: Bearer {{admin}}
+Content-Type: application/json
+
+{ "title": "مثال: سمعي ومرئي", "url": "https://youtu.be/subulDemo02" }
+
+### 15. Add a clip with both links: a YouTube video and its YouTube Music audio (opens in YouTube Music).
+POST {{base}}/admin/clips
+Authorization: Bearer {{admin}}
+Content-Type: application/json
+
+{
+  "url": "https://youtu.be/subulDemo03",
+  "audioUrl": "https://music.youtube.com/watch?v=subulDemo03",
+  "startSec": 60,
+  "endSec": 300,
+  "title": "مثال: يوتيوب ويوتيوب ميوزك",
+  "babIds": [1]
+}
+
+### 16. Edit clip 1: add an audio link and keep its video link (no "url" = keep it). "url": "" would remove the video link.
+PUT {{base}}/admin/clips/1
+Authorization: Bearer {{admin}}
+Content-Type: application/json
+
+{
+  "audioUrl": "https://soundcloud.com/subul-demo/episode-2",
+  "startSec": 2040,
+  "endSec": 3130,
+  "title": "الرجوع لربنا بعد الذنب",
+  "published": true,
+  "babIds": [1]
+}
+
+### 17. The clip as the app gets it: "links" has one entry per link, video first, each with its site (the app names it in the line under the buttons),
+### the plain url, the openUrl at the start, and opensAtStart.
+GET {{base}}/clips/1

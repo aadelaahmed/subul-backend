@@ -13,6 +13,7 @@ class SecurityConfigTest {
         assertThat(SecurityConfig.isPublic("GET", "/api/v1/babs/tawba/clips")).isTrue();
         assertThat(SecurityConfig.isPublic("GET", "/api/v1/clips/3")).isTrue();
         assertThat(SecurityConfig.isPublic("GET", "/api/v1/clip-lengths")).isTrue();
+        assertThat(SecurityConfig.isPublic("GET", "/api/v1/link-sites")).isTrue();
         assertThat(SecurityConfig.isPublic("GET", "/api/v1/sources/1/clips")).isTrue();
         assertThat(SecurityConfig.isPublic("POST", "/api/v1/auth/google")).isTrue();
         assertThat(SecurityConfig.isPublic("GET", "/api/v1/reminders")).isTrue();

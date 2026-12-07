@@ -43,12 +43,14 @@ class ClipController {
     }
 
     /**
-     * Give exactly one of {@code url} (the video is found or created) or {@code videoId} (an existing video).
-     * startSec defaults to the time in the link (?t=75), else 0; published defaults to true. length is computed
-     * from the times and the video's length; give it to choose by hand (required when it can't be computed).
+     * The video link is {@code url} (the video is found or created) or {@code videoId} (an existing video), not
+     * both; the audio link is {@code audioUrl}; at least one link. startSec defaults to the time in the link
+     * (?t=75), else 0; published defaults to true. length is computed from the times and the video's length; give
+     * it to choose by hand (required when it can't be computed).
      */
     record CreateClipRequest(
             @Size(max = 500) String url,
+            @Size(max = 500) String audioUrl,
             Long videoId,
             Long sourceId,
             @PositiveOrZero Integer startSec,
@@ -63,9 +65,12 @@ class ClipController {
     /**
      * PUT replaces every field, so they are all required except endSec (null = to the end), summary and
      * length. A length different from the clip's is the admin's pick and is kept from then on; otherwise
-     * it is computed again from the new times.
+     * it is computed again from the new times. The links, {@code url} (video) and {@code audioUrl}: omitted keeps
+     * the clip's link, "" removes it, a link replaces it; at least one must remain.
      */
     record UpdateClipRequest(
+            @Size(max = 500) String url,
+            @Size(max = 500) String audioUrl,
             @NotNull @PositiveOrZero Integer startSec,
             @Positive Integer endSec,
             @NotBlank @Size(max = 200) String title,
@@ -103,19 +108,19 @@ class ClipController {
     @PostMapping("/api/v1/admin/clips")
     @ResponseStatus(HttpStatus.CREATED)
     @Tag(name = "Admin: clips")
-    @Operation(summary = "Add a clip directly, from a link or an existing video")
+    @Operation(summary = "Add a clip directly, from a video link, an audio link (or both), or an existing video")
     ClipService.AdminClip create(@Valid @RequestBody CreateClipRequest r, @AuthenticationPrincipal Jwt jwt) {
-        return addClip.add(new AddClipService.NewClip(r.url(), r.videoId(), r.sourceId(), r.startSec(), r.endSec(),
-                r.title(), r.summary(), r.length(), r.published(), r.babIds()), CurrentUser.id(jwt));
+        return addClip.add(new AddClipService.NewClip(r.url(), r.audioUrl(), r.videoId(), r.sourceId(), r.startSec(),
+                r.endSec(), r.title(), r.summary(), r.length(), r.published(), r.babIds()), CurrentUser.id(jwt));
     }
 
     @PutMapping("/api/v1/admin/clips/{id}")
     @Tag(name = "Admin: clips")
-    @Operation(summary = "Edit a clip. babIds replaces the abwab it is in; order is kept for abwab it stays in.")
+    @Operation(summary = "Edit a clip, its links included. babIds replaces the abwab it is in; order is kept for abwab it stays in.")
     ClipService.AdminClip update(@PathVariable long id, @Valid @RequestBody UpdateClipRequest r) {
-        return service.update(id,
+        return addClip.edit(id, new AddClipService.EditedClip(r.url(), r.audioUrl(),
                 new ClipService.ClipFields(r.startSec(), r.endSec(), r.title(), r.summary(), r.length(),
-                        r.published(), r.babIds()));
+                        r.published(), r.babIds())));
     }
 
     @PutMapping("/api/v1/admin/clips/{id}/published")

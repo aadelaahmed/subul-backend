@@ -33,24 +33,28 @@ class JdbcSubmissionRepository implements SubmissionRepository {
     private static final RowMapper<Submission> MAPPER = (rs, n) -> new Submission(
             rs.getLong("id"), rs.getLong("user_id"),
             DisplayNames.of(rs.getString("user_name"), rs.getString("user_email")), rs.getString("url"),
-            rs.getString("video_key"), rs.getLong("bab_id"), rs.getString("bab_name"),
+            rs.getString("video_key"), rs.getString("audio_url"), rs.getString("audio_key"),
+            rs.getLong("bab_id"), rs.getString("bab_name"),
             Sql.nullableInt(rs, "start_sec"), Sql.nullableInt(rs, "end_sec"), rs.getString("length"),
             rs.getString("reason"),
             rs.getString("status"), Sql.timestamp(rs, "created_at"), Sql.timestamp(rs, "expires_at"),
             Sql.nullableLong(rs, "reviewed_by"), Sql.timestamp(rs, "reviewed_at"), rs.getString("review_note"),
             Sql.nullableLong(rs, "clip_id"));
 
-    public long insert(long userId, String url, String videoKey, long babId, Integer startSec, Integer endSec,
-                       String length, String reason, OffsetDateTime expiresAt) {
+    public long insert(long userId, String url, String videoKey, String audioUrl, String audioKey, long babId,
+                       Integer startSec, Integer endSec, String length, String reason, OffsetDateTime expiresAt) {
         return Sql.write(() -> jdbc.sql("""
-                        INSERT INTO submissions (user_id, url, video_key, bab_id, start_sec, end_sec, length,
-                                                 reason, expires_at)
-                        VALUES (:userId, :url, :videoKey, :babId, :startSec, :endSec, :length, :reason, :expiresAt)
+                        INSERT INTO submissions (user_id, url, video_key, audio_url, audio_key, bab_id, start_sec,
+                                                 end_sec, length, reason, expires_at)
+                        VALUES (:userId, :url, :videoKey, :audioUrl, :audioKey, :babId, :startSec, :endSec, :length,
+                                :reason, :expiresAt)
                         RETURNING id
                         """)
                 .param("userId", userId)
-                .param("url", url)
-                .param("videoKey", videoKey)
+                .param("url", url, java.sql.Types.VARCHAR)
+                .param("videoKey", videoKey, java.sql.Types.VARCHAR)
+                .param("audioUrl", audioUrl, java.sql.Types.VARCHAR)
+                .param("audioKey", audioKey, java.sql.Types.VARCHAR)
                 .param("babId", babId)
                 .param("startSec", startSec, java.sql.Types.INTEGER)
                 .param("endSec", endSec, java.sql.Types.INTEGER)
@@ -101,7 +105,7 @@ class JdbcSubmissionRepository implements SubmissionRepository {
         return jdbc.sql(SELECT + """
                         WHERE s.status = :status
                           AND (s.status <> 'pending' OR s.expires_at > :now)
-                        ORDER BY s.video_key, s.created_at
+                        ORDER BY COALESCE(s.video_key, s.audio_key), s.created_at
                         LIMIT :limit
                         """)
                 .param("status", status)
@@ -110,16 +114,16 @@ class JdbcSubmissionRepository implements SubmissionRepository {
                 .query(MAPPER).list();
     }
 
-    /** Clips that already exist for these videos, so the admin can attach a suggestion to one. */
+    /** Clips that already have one of these links (video or audio), so the admin can attach a suggestion to one. */
     public List<ExistingClip> existingClipsFor(Collection<String> videoKeys) {
         if (videoKeys.isEmpty()) {
             return List.of();
         }
         return jdbc.sql("""
-                        SELECT v.platform || ':' || v.external_id AS video_key, c.id AS clip_id, c.title
-                        FROM clips c JOIN videos v ON v.id = c.video_id
+                        SELECT DISTINCT v.platform || ':' || v.external_id AS video_key, c.id AS clip_id, c.title
+                        FROM clips c JOIN videos v ON v.id IN (c.video_id, c.audio_id)
                         WHERE v.platform || ':' || v.external_id IN (:keys)
-                        ORDER BY c.id
+                        ORDER BY clip_id
                         """)
                 .param("keys", videoKeys)
                 .query((rs, n) -> new ExistingClip(rs.getString("video_key"), rs.getLong("clip_id"), rs.getString("title")))

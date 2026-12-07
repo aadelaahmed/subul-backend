@@ -207,6 +207,16 @@ public abstract class IntegrationTest {
         return ((Number) ((Map) r.get("clip")).get("id")).longValue();
     }
 
+    /** A clip with only an audio link (SoundCloud, Spotify, YouTube Music...). */
+    protected long newAudioClip(String admin, String audioUrl, int startSec, long... babIds) {
+        Res r = post("/api/v1/admin/clips", Map.of("length", "long", "audioUrl", audioUrl, "startSec", startSec,
+                "title", "Audio at " + startSec, "babIds", java.util.Arrays.stream(babIds).boxed().toList()), admin);
+        if (r.status() != 201) {
+            throw new IllegalStateException("create audio clip failed: " + r);
+        }
+        return ((Number) ((Map) r.get("clip")).get("id")).longValue();
+    }
+
     protected long newSource(String admin) {
         Res r = post("/api/v1/admin/sources", Map.of("name", unique("source")), admin);
         if (r.status() != 201) {

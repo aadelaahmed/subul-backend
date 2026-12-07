@@ -105,10 +105,15 @@ app:
     review-window: 7d
     max-per-day: 20
   videos:
-    # Sites whose links may be suggested or added, comma-separated (audit P1-5).
-    # "youtube.com" covers every YouTube form, youtu.be included; "facebook.com" covers fb.watch, "spotify.com" covers spotify.link;
-    # every entry covers its subdomains (vm.tiktok.com, web.facebook.com...). "*": any http(s) link.
-    allowed-hosts: ${SUBUL_VIDEO_HOSTS:youtube.com,facebook.com,instagram.com,tiktok.com,soundcloud.com,spotify.com}
+    # Sites whose links may be suggested or added, comma-separated (audit P1-5): allowed-hosts for a clip's video
+    # link (to watch), audio-hosts for its audio link (to listen to). "youtube.com" covers every YouTube form, youtu.be
+    # included; "facebook.com" covers fb.watch, "spotify.com" covers spotify.link; every entry covers its subdomains
+    # (vm.tiktok.com, web.facebook.com...). When a link matches both lists the most specific entry wins, so YouTube
+    # Music (music.youtube.com) is audio while youtube.com is video. "*": any http(s) link. The app reads both lists
+    # from GET /api/v1/link-sites, so a new site needs no app release (its Arabic name in the app needs one; until
+    # then the app shows its domain).
+    allowed-hosts: ${SUBUL_VIDEO_HOSTS:youtube.com,facebook.com,instagram.com,tiktok.com}
+    audio-hosts: ${SUBUL_AUDIO_HOSTS:soundcloud.com,spotify.com,music.youtube.com}
   youtube:
     # YouTube Data API v3 key. Optional in dev: without it, resolving a link only parses the id.
     api-key: ${YOUTUBE_API_KEY:}
