@@ -23,13 +23,10 @@ import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.ResponseStatus;
 import org.springframework.web.bind.annotation.RestController;
 
+import app.subul.application.catalog.AddClipService;
 import app.subul.application.catalog.BrowseService;
 import app.subul.application.catalog.ClipService;
-import app.subul.application.catalog.VideoService;
-import app.subul.domain.DomainException;
-import app.subul.domain.catalog.ClipLength;
 import app.subul.domain.catalog.ClipView;
-import app.subul.domain.catalog.Video;
 import app.subul.web.security.CurrentUser;
 
 @RestController
@@ -37,12 +34,12 @@ class ClipController {
 
     private final BrowseService browse;
     private final ClipService service;
-    private final VideoService videos;
+    private final AddClipService addClip;
 
-    ClipController(BrowseService browse, ClipService service, VideoService videos) {
+    ClipController(BrowseService browse, ClipService service, AddClipService addClip) {
         this.browse = browse;
         this.service = service;
-        this.videos = videos;
+        this.addClip = addClip;
     }
 
     /**
@@ -108,20 +105,8 @@ class ClipController {
     @Tag(name = "Admin: clips")
     @Operation(summary = "Add a clip directly, from a link or an existing video")
     ClipService.AdminClip create(@Valid @RequestBody CreateClipRequest r, @AuthenticationPrincipal Jwt jwt) {
-        // Checked first: an unknown value must not leave a new video row behind.
-        String length = ClipLength.parse(r.length(), "length");  // null: computed
-        boolean hasUrl = r.url() != null && !r.url().isBlank();
-        if (hasUrl == (r.videoId() != null)) {
-            throw DomainException.invalid("url", "Give exactly one of url or videoId");
-        }
-        Video video = hasUrl ? videos.resolve(r.url(), r.sourceId()) : videos.get(r.videoId());
-        // Like suggestions: a time written in the link (?t=75) is the start unless startSec is given.
-        Integer startInLink = hasUrl ? VideoService.parseOrReject(r.url()).startSec() : null;
-        int start = r.startSec() != null ? r.startSec() : (startInLink != null ? startInLink : 0);
-        boolean published = r.published() == null || r.published();
-        return service.create(video,
-                new ClipService.ClipFields(start, r.endSec(), r.title(), r.summary(), length, published, r.babIds()),
-                CurrentUser.id(jwt), hasUrl ? r.url() : null);
+        return addClip.add(new AddClipService.NewClip(r.url(), r.videoId(), r.sourceId(), r.startSec(), r.endSec(),
+                r.title(), r.summary(), r.length(), r.published(), r.babIds()), CurrentUser.id(jwt));
     }
 
     @PutMapping("/api/v1/admin/clips/{id}")

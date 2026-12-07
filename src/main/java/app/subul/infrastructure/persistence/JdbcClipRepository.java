@@ -121,7 +121,7 @@ class JdbcClipRepository implements ClipRepository {
 
     public long insert(long videoId, int startSec, Integer endSec, String title, String summary, String length,
                        boolean lengthManual, boolean published, Long createdBy) {
-        return jdbc.sql("""
+        return Sql.write(() -> jdbc.sql("""
                         INSERT INTO clips (video_id, start_sec, end_sec, title, summary, length, length_manual, is_published, created_by)
                         VALUES (:videoId, :startSec, :endSec, :title, :summary, :length, :lengthManual, :published, :createdBy)
                         RETURNING id
@@ -135,12 +135,12 @@ class JdbcClipRepository implements ClipRepository {
                 .param("lengthManual", lengthManual)
                 .param("published", published)
                 .param("createdBy", createdBy, java.sql.Types.BIGINT)
-                .query(Long.class).single();
+                .query(Long.class).single());
     }
 
     public int update(long id, int startSec, Integer endSec, String title, String summary, String length,
                       boolean lengthManual, boolean published) {
-        return jdbc.sql("""
+        return Sql.write(() -> jdbc.sql("""
                         UPDATE clips
                         SET start_sec = :startSec, end_sec = :endSec, title = :title, summary = :summary,
                             length = :length, length_manual = :lengthManual, is_published = :published, updated_at = now()
@@ -154,32 +154,32 @@ class JdbcClipRepository implements ClipRepository {
                 .param("length", length)
                 .param("lengthManual", lengthManual)
                 .param("published", published)
-                .update();
+                .update());
     }
 
     /** The admin's length switch: picked by hand, so later changes of times keep it. */
     public int setLength(long id, String length) {
-        return jdbc.sql("UPDATE clips SET length = :length, length_manual = true, updated_at = now() WHERE id = :id")
+        return Sql.write(() -> jdbc.sql("UPDATE clips SET length = :length, length_manual = true, updated_at = now() WHERE id = :id")
                 .param("id", id)
                 .param("length", length)
-                .update();
+                .update());
     }
 
     /** Shows or hides the clip everywhere users see it. Its abwab and its place in them are kept. */
     public int setPublished(long id, boolean published) {
-        return jdbc.sql("UPDATE clips SET is_published = :published, updated_at = now() WHERE id = :id")
+        return Sql.write(() -> jdbc.sql("UPDATE clips SET is_published = :published, updated_at = now() WHERE id = :id")
                 .param("id", id)
                 .param("published", published)
-                .update();
+                .update());
     }
 
     public int delete(long id) {
-        return jdbc.sql("DELETE FROM clips WHERE id = :id").param("id", id).update();
+        return Sql.write(() -> jdbc.sql("DELETE FROM clips WHERE id = :id").param("id", id).update());
     }
 
     /** Adds the clip at the end of the bab. Does nothing if it is already there. */
     public void appendToBab(long clipId, long babId) {
-        jdbc.sql("""
+        Sql.write(() -> jdbc.sql("""
                         INSERT INTO clip_babs (clip_id, bab_id, sort_order)
                         SELECT :clipId, :babId, COALESCE(MAX(sort_order), 0) + 1
                         FROM clip_babs WHERE bab_id = :babId
@@ -187,15 +187,15 @@ class JdbcClipRepository implements ClipRepository {
                         """)
                 .param("clipId", clipId)
                 .param("babId", babId)
-                .update();
+                .update());
     }
 
     /** Removes the clip from every bab not in {@code keepBabIds}. */
     public void unlinkFromOtherBabs(long clipId, Collection<Long> keepBabIds) {
-        jdbc.sql("DELETE FROM clip_babs WHERE clip_id = :clipId AND bab_id NOT IN (:keep)")
+        Sql.write(() -> jdbc.sql("DELETE FROM clip_babs WHERE clip_id = :clipId AND bab_id NOT IN (:keep)")
                 .param("clipId", clipId)
                 .param("keep", keepBabIds)
-                .update();
+                .update());
     }
 
     public List<Long> clipIdsInBab(long babId) {
@@ -216,10 +216,10 @@ class JdbcClipRepository implements ClipRepository {
     }
 
     public void setSortOrder(long clipId, long babId, int sortOrder) {
-        jdbc.sql("UPDATE clip_babs SET sort_order = :sortOrder WHERE clip_id = :clipId AND bab_id = :babId")
+        Sql.write(() -> jdbc.sql("UPDATE clip_babs SET sort_order = :sortOrder WHERE clip_id = :clipId AND bab_id = :babId")
                 .param("sortOrder", sortOrder)
                 .param("clipId", clipId)
                 .param("babId", babId)
-                .update();
+                .update());
     }
 }

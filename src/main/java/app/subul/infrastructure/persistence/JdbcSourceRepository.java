@@ -32,7 +32,7 @@ class JdbcSourceRepository implements SourceRepository {
     }
 
     public long insert(String name, String url, String imageUrl, String description) {
-        return jdbc.sql("""
+        return Sql.write(() -> jdbc.sql("""
                         INSERT INTO sources (name, url, image_url, description)
                         VALUES (:name, :url, :imageUrl, :description)
                         RETURNING id
@@ -41,11 +41,11 @@ class JdbcSourceRepository implements SourceRepository {
                 .param("url", url, java.sql.Types.VARCHAR)
                 .param("imageUrl", imageUrl, java.sql.Types.VARCHAR)
                 .param("description", description, java.sql.Types.VARCHAR)
-                .query(Long.class).single();
+                .query(Long.class).single());
     }
 
     public int update(long id, String name, String url, String imageUrl, String description) {
-        return jdbc.sql("""
+        return Sql.write(() -> jdbc.sql("""
                         UPDATE sources SET name = :name, url = :url, image_url = :imageUrl, description = :description
                         WHERE id = :id
                         """)
@@ -54,11 +54,11 @@ class JdbcSourceRepository implements SourceRepository {
                 .param("url", url, java.sql.Types.VARCHAR)
                 .param("imageUrl", imageUrl, java.sql.Types.VARCHAR)
                 .param("description", description, java.sql.Types.VARCHAR)
-                .update();
+                .update());
     }
 
     /** Videos keep existing; their source_id becomes null (ON DELETE SET NULL). */
     public int delete(long id) {
-        return jdbc.sql("DELETE FROM sources WHERE id = :id").param("id", id).update();
+        return Sql.write(() -> jdbc.sql("DELETE FROM sources WHERE id = :id").param("id", id).update());
     }
 }

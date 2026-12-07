@@ -45,7 +45,7 @@ class JdbcVideoRepository implements VideoRepository {
      * so a later call without metadata never erases what we already know.
      */
     public Video upsert(VideoRef ref, VideoMetadata meta, Long sourceId, OffsetDateTime now) {
-        return jdbc.sql("""
+        return Sql.write(() -> jdbc.sql("""
                         INSERT INTO videos (platform, external_id, url, title, channel_title, duration_sec,
                                             thumbnail_url, source_id, fetched_at)
                         VALUES (:platform, :externalId, :url, :title, :channelTitle, :durationSec,
@@ -68,12 +68,12 @@ class JdbcVideoRepository implements VideoRepository {
                 .param("thumbnailUrl", meta == null ? null : meta.thumbnailUrl(), java.sql.Types.VARCHAR)
                 .param("sourceId", sourceId, java.sql.Types.BIGINT)
                 .param("fetchedAt", meta == null ? null : now, java.sql.Types.TIMESTAMP_WITH_TIMEZONE)
-                .query(MAPPER).single();
+                .query(MAPPER).single());
     }
 
     /** Lets an admin fill in a title when there is no YouTube metadata (no API key, or other sites). */
     public void setTitleIfMissing(long id, String title) {
-        jdbc.sql("UPDATE videos SET title = :title WHERE id = :id AND title IS NULL")
-                .param("title", title).param("id", id).update();
+        Sql.write(() -> jdbc.sql("UPDATE videos SET title = :title WHERE id = :id AND title IS NULL")
+                .param("title", title).param("id", id).update());
     }
 }

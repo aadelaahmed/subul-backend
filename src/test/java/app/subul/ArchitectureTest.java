@@ -61,8 +61,9 @@ class ArchitectureTest {
     @ArchTest
     static final ArchRule onlyInfrastructureTouchesTheDatabase = noClasses().that()
             .resideInAnyPackage(DOMAIN, APPLICATION, WEB)
-            .should().dependOnClassesThat().resideInAnyPackage("org.springframework.jdbc..", "java.sql..", "javax.sql..")
-            .because("SQL lives in infrastructure.persistence");
+            .should().dependOnClassesThat().resideInAnyPackage(
+                    "org.springframework.jdbc..", "org.springframework.dao..", "java.sql..", "javax.sql..")
+            .because("SQL and its errors live in infrastructure.persistence (refused writes leave it as DomainException)");
 
     @ArchTest
     static final ArchRule useCaseAreasHaveNoCycles = slices().matching("app.subul.application.(*)..")

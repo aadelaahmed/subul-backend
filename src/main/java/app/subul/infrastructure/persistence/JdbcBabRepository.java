@@ -73,7 +73,7 @@ class JdbcBabRepository implements BabRepository {
     }
 
     public long insert(String slug, String name, String description, int sortOrder, boolean published) {
-        return jdbc.sql("""
+        return Sql.write(() -> jdbc.sql("""
                         INSERT INTO babs (slug, name, description, sort_order, is_published)
                         VALUES (:slug, :name, :description, :sortOrder, :published)
                         RETURNING id
@@ -83,11 +83,11 @@ class JdbcBabRepository implements BabRepository {
                 .param("description", description, java.sql.Types.VARCHAR)
                 .param("sortOrder", sortOrder)
                 .param("published", published)
-                .query(Long.class).single();
+                .query(Long.class).single());
     }
 
     public int update(long id, String slug, String name, String description, int sortOrder, boolean published) {
-        return jdbc.sql("""
+        return Sql.write(() -> jdbc.sql("""
                         UPDATE babs
                         SET slug = :slug, name = :name, description = :description, sort_order = :sortOrder,
                             is_published = :published, updated_at = now()
@@ -99,10 +99,10 @@ class JdbcBabRepository implements BabRepository {
                 .param("description", description, java.sql.Types.VARCHAR)
                 .param("sortOrder", sortOrder)
                 .param("published", published)
-                .update();
+                .update());
     }
 
     public int delete(long id) {
-        return jdbc.sql("DELETE FROM babs WHERE id = :id").param("id", id).update();
+        return Sql.write(() -> jdbc.sql("DELETE FROM babs WHERE id = :id").param("id", id).update());
     }
 }

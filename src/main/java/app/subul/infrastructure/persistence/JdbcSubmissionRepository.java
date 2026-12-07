@@ -42,7 +42,7 @@ class JdbcSubmissionRepository implements SubmissionRepository {
 
     public long insert(long userId, String url, String videoKey, long babId, Integer startSec, Integer endSec,
                        String length, String reason, OffsetDateTime expiresAt) {
-        return jdbc.sql("""
+        return Sql.write(() -> jdbc.sql("""
                         INSERT INTO submissions (user_id, url, video_key, bab_id, start_sec, end_sec, length,
                                                  reason, expires_at)
                         VALUES (:userId, :url, :videoKey, :babId, :startSec, :endSec, :length, :reason, :expiresAt)
@@ -57,7 +57,7 @@ class JdbcSubmissionRepository implements SubmissionRepository {
                 .param("length", length)
                 .param("reason", reason)
                 .param("expiresAt", expiresAt)
-                .query(Long.class).single();
+                .query(Long.class).single());
     }
 
     public Optional<Submission> findById(long id) {
@@ -127,7 +127,7 @@ class JdbcSubmissionRepository implements SubmissionRepository {
     }
 
     public void markAccepted(long id, long clipId, long reviewerId, String note, OffsetDateTime now) {
-        jdbc.sql("""
+        Sql.write(() -> jdbc.sql("""
                         UPDATE submissions
                         SET status = 'accepted', clip_id = :clipId, reviewed_by = :reviewerId,
                             reviewed_at = :now, review_note = :note
@@ -138,11 +138,11 @@ class JdbcSubmissionRepository implements SubmissionRepository {
                 .param("reviewerId", reviewerId)
                 .param("now", now)
                 .param("note", note, java.sql.Types.VARCHAR)
-                .update();
+                .update());
     }
 
     public void markRejected(long id, long reviewerId, String note, OffsetDateTime now) {
-        jdbc.sql("""
+        Sql.write(() -> jdbc.sql("""
                         UPDATE submissions
                         SET status = 'rejected', reviewed_by = :reviewerId, reviewed_at = :now, review_note = :note
                         WHERE id = :id AND status = 'pending'
@@ -151,13 +151,13 @@ class JdbcSubmissionRepository implements SubmissionRepository {
                 .param("reviewerId", reviewerId)
                 .param("now", now)
                 .param("note", note, java.sql.Types.VARCHAR)
-                .update();
+                .update());
     }
 
     /** The hourly job: pending suggestions past their deadline become expired. Returns how many. */
     public int expireDue(OffsetDateTime now) {
-        return jdbc.sql("UPDATE submissions SET status = 'expired' WHERE status = 'pending' AND expires_at <= :now")
+        return Sql.write(() -> jdbc.sql("UPDATE submissions SET status = 'expired' WHERE status = 'pending' AND expires_at <= :now")
                 .param("now", now)
-                .update();
+                .update());
     }
 }

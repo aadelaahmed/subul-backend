@@ -3,9 +3,6 @@ package app.subul.web;
 import java.util.LinkedHashMap;
 import java.util.Map;
 
-import org.slf4j.Logger;
-import org.slf4j.LoggerFactory;
-import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.HttpStatusCode;
@@ -21,7 +18,8 @@ import org.springframework.web.servlet.mvc.method.annotation.ResponseEntityExcep
 import app.subul.domain.DomainException;
 
 /**
- * Turns every error into RFC 9457 problem+json.
+ * Turns every error into RFC 9457 problem+json. Refused database writes arrive here already as a
+ * {@link DomainException} CONFLICT (the persistence adapter translates them), so the web knows nothing of SQL.
  * <p>
  * Extending {@link ResponseEntityExceptionHandler} keeps Spring MVC's standard answers (bad JSON, wrong
  * method, missing parameter...) and lets us add one thing clients need: for a 400 about specific fields,
@@ -30,8 +28,6 @@ import app.subul.domain.DomainException;
  */
 @RestControllerAdvice
 class GlobalExceptionHandler extends ResponseEntityExceptionHandler {
-
-    private static final Logger log = LoggerFactory.getLogger(GlobalExceptionHandler.class);
 
     @ExceptionHandler(DomainException.class)
     ProblemDetail handleDomain(DomainException e) {
@@ -53,14 +49,6 @@ class GlobalExceptionHandler extends ResponseEntityExceptionHandler {
             case LIMIT_REACHED -> HttpStatus.TOO_MANY_REQUESTS;
             case UNAVAILABLE -> HttpStatus.SERVICE_UNAVAILABLE;
         };
-    }
-
-    /** A constraint in the database said no: duplicate slug, a row still referenced, and so on. */
-    @ExceptionHandler(DataIntegrityViolationException.class)
-    ProblemDetail handleIntegrity(DataIntegrityViolationException e) {
-        log.info("Integrity violation: {}", e.getMostSpecificCause().getMessage());
-        return ProblemDetail.forStatusAndDetail(HttpStatus.CONFLICT,
-                "This change conflicts with existing data (duplicate value, or the row is still in use).");
     }
 
     @Override

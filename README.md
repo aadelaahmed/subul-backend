@@ -122,14 +122,15 @@ app.subul
 │   └── account      User, DisplayNames
 ├── application      ring 2, use cases + the ports they need (Spring only for @Service, @Transactional, settings)
 │   ├── shared       Cursor, Page (keyset paging)
-│   ├── catalog      BrowseService (public reads), BabService, ClipService, SourceService, VideoService;
+│   ├── catalog      BrowseService (public reads), AddClipService, BabService, ClipService, SourceService,
+│   │                VideoService;
 │   │                ports BabRepository, ClipRepository, SourceRepository, VideoRepository, VideoMetadataClient;
 │   │                ClipLengthSettings, VideoSettings
 │   ├── submission   SubmissionService; port SubmissionRepository; SubmissionSettings
 │   ├── account      AccountService; ports UserRepository, IdentityVerifier, TokenIssuer; AccountSettings
 │   └── reminder     ReminderSettings (served as is at GET /api/v1/reminders)
 ├── infrastructure   ring 3, driven adapters (what the core calls out to)
-│   ├── persistence  Jdbc*Repository: all SQL (JdbcClient), one per port; Sql helpers
+│   ├── persistence  Jdbc*Repository: all SQL (JdbcClient), one per port; Sql.write turns a refused write into 409
 │   ├── youtube      YouTubeClient implements VideoMetadataClient; YouTubeProperties
 │   ├── auth         JwtTokenIssuer, IdTokenVerifier (Google/Apple), JwtConfig (keys), DevLoginGuard, AuthProperties
 │   ├── scheduling   SubmissionExpiryJob (hourly)
@@ -149,7 +150,7 @@ The rules `ArchitectureTest` checks:
 | `application` depends only on `application`, `domain`, `java.*` and Spring's bean / transaction / settings annotations | Use cases reach the outside only through their own ports |
 | `infrastructure` and `web` never depend on each other | Adapters are independent; Spring wires them by the port types |
 | `web` never uses a port (an interface in `application`) | Controllers call a use case, never a repository or client directly |
-| Only `infrastructure` touches JDBC (`org.springframework.jdbc`, `java.sql`, `javax.sql`) | SQL has one home |
+| Only `infrastructure` touches JDBC and its errors (`org.springframework.jdbc`, `org.springframework.dao`, `java.sql`, `javax.sql`) | SQL has one home; a refused write leaves it as a `DomainException` CONFLICT |
 | No cycles between `application.*` areas, nor between `domain.*` areas | catalog ← submission → account, one way only |
 
 **Where new code goes.** A new rule → `domain`. A new action → a method on a service in `application` (and a port
@@ -160,12 +161,17 @@ record next to the use case that needs it (or `*Properties` in the adapter when 
 
 Schema changes go in a new `src/main/resources/db/migration/V<n>__<what>.sql`; never edit a migration that has run.
 
-## What was verified before handoff
+## How a change is verified
 
-This code was written in an environment without access to Maven Central, so **the first full `mvn verify` happens on your machine**. Here is what was checked before handoff:
+Every change goes through `check-all.bat` (also `..\zz-run-checks.bat`), about 10 minutes, and is done only when all
+three parts are green:
 
-- Both migrations applied to a real PostgreSQL 16, and every repository query ran against sample data. All 8 database constraints rejected the bad data they should.
-- The pure-Java logic was compiled and run: link parsing (12 YouTube URL forms), start times, open URLs, durations, cursors.
-- All main code and all tests compiled against stand-ins for the Spring, JUnit, Mockito and AssertJ APIs. That catches internal mistakes, but not a wrong Spring method name.
+1. `run-tests.bat`: `mvn clean verify` on an embedded PostgreSQL: the unit tests (including `ArchitectureTest`, the
+   onion rules) and the `*IT` integration tests, which call every endpoint over HTTP. Logs: `run-tests.log`,
+   `mvn-verify.log`, `test-summary.log`.
+2. `..\subul-app\flutter-check.bat`: `flutter analyze` and `flutter test` (logs in UTF-16).
+3. `run-scenarios.bat`: starts this backend in dev mode and drives every app scenario against it. Results:
+   `scenario-report.md`. It reuses a backend already listening on 8080, so stop any old one first.
 
-If the first build reports a missing class or method, it's most likely a Spring Boot 4 package rename. The Boot 4 migration guide covers those.
+The first version of this code was written in an environment without Maven Central; that is history now, as every
+build since then has run on a real JDK, Maven and PostgreSQL.

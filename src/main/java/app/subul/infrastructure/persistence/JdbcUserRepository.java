@@ -28,7 +28,7 @@ class JdbcUserRepository implements UserRepository {
      */
     public User upsertOnLogin(String provider, String subject, String displayName, String email,
                                  boolean promoteToAdmin) {
-        return jdbc.sql("""
+        return Sql.write(() -> jdbc.sql("""
                         INSERT INTO users (provider, provider_sub, display_name, email, role)
                         VALUES (:provider, :sub, :displayName, :email, :role)
                         ON CONFLICT (provider, provider_sub) DO UPDATE SET
@@ -43,7 +43,7 @@ class JdbcUserRepository implements UserRepository {
                 .param("displayName", displayName, java.sql.Types.VARCHAR)
                 .param("email", email, java.sql.Types.VARCHAR)
                 .param("role", promoteToAdmin ? "admin" : "user")
-                .query(MAPPER).single();
+                .query(MAPPER).single());
     }
 
     public Optional<User> findById(long id) {
@@ -57,6 +57,6 @@ class JdbcUserRepository implements UserRepository {
      * accepted from their suggestions stay, no longer linked to anyone. Returns the number of rows removed.
      */
     public int delete(long id) {
-        return jdbc.sql("DELETE FROM users WHERE id = :id").param("id", id).update();
+        return Sql.write(() -> jdbc.sql("DELETE FROM users WHERE id = :id").param("id", id).update());
     }
 }
