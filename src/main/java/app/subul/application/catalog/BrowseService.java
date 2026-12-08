@@ -55,13 +55,13 @@ public class BrowseService {
         int size = Page.clampLimit(limit);
         Page<RankedClip> page = Page.of(
                 clips.pageForBab(bab.id(), only, Cursor.decode(cursor), size), size, BrowseService::cursorOf);
-        return new BabClips(bab, page.map(RankedClip::clip));
+        return new BabClips(bab, page.map(r -> r.clip().forUsers()));
     }
 
     public ClipView publishedClip(long id) {
         return clips.findById(id)
                 .filter(RankedClip::published)
-                .map(RankedClip::clip)
+                .map(r -> r.clip().forUsers())
                 .orElseThrow(() -> DomainException.notFound("Clip " + id));
     }
 
@@ -75,7 +75,7 @@ public class BrowseService {
         int size = Page.clampLimit(limit);
         Page<RankedClip> page = Page.of(
                 clips.pageForSource(sourceId, Cursor.decode(cursor), size), size, BrowseService::cursorOf);
-        return page.map(RankedClip::clip);
+        return page.map(r -> r.clip().forUsers());
     }
 
     /** Where the next page starts: after this row's sort value, ties broken by clip id. */

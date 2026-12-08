@@ -36,9 +36,16 @@ public class ClipService {
     /**
      * What an admin fills in for a clip. Times are whole seconds from the start of the video.
      * {@code length} is "short", "medium" or "long" when the admin picks it, null to compute it.
+     * {@code useVideoPicture} is «استخدم صورة الفيديو»: null keeps the clip's (on for a new clip).
      */
     public record ClipFields(int startSec, Integer endSec, String title, String summary, String length,
-                             boolean published, List<Long> babIds) {
+                             boolean published, List<Long> babIds, Boolean useVideoPicture) {
+
+        /** Fields that leave the picture switch as it is. */
+        public ClipFields(int startSec, Integer endSec, String title, String summary, String length,
+                          boolean published, List<Long> babIds) {
+            this(startSec, endSec, title, summary, length, published, babIds, null);
+        }
     }
 
     /** Admin view: the clip plus the fields the app never sees. */
@@ -102,6 +109,9 @@ public class ClipService {
         }
         long id = clips.insert(links.videoId(), links.audioId(), f.startSec(), f.endSec(), f.title().strip(),
                 blankToNull(f.summary()), length, picked != null && !picked.equals(computed), f.published(), createdBy);
+        if (Boolean.FALSE.equals(f.useVideoPicture())) {
+            clips.setUseVideoPicture(id, false);  // the column defaults to on
+        }
         for (long babId : babIds) {
             clips.appendToBab(id, babId);
         }
@@ -133,6 +143,9 @@ public class ClipService {
         }
         clips.update(id, links.videoId(), links.audioId(), f.startSec(), f.endSec(), f.title().strip(),
                 blankToNull(f.summary()), length, manual, f.published());
+        if (f.useVideoPicture() != null && f.useVideoPicture() != existing.clip().useVideoPicture()) {
+            clips.setUseVideoPicture(id, f.useVideoPicture());
+        }
         clips.unlinkFromOtherBabs(id, babIds);
         for (long babId : babIds) {
             clips.appendToBab(id, babId);  // no-op for abwab it is already in, so their order is kept

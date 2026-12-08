@@ -152,6 +152,22 @@ Content-Type: application/json
   "babIds": [1]
 }
 
+### 16b. «استخدم صورة الفيديو» off: users get no picture ("video.thumbnailUrl": null, "useVideoPicture": false) and the app shows
+### Subul's own; the admin views keep the picture. Omit "useVideoPicture" to keep it as it is; it is on for new clips (also on
+### POST /admin/clips and the accept body).
+PUT {{base}}/admin/clips/1
+Authorization: Bearer {{admin}}
+Content-Type: application/json
+
+{
+  "startSec": 2040,
+  "endSec": 3130,
+  "title": "الرجوع لربنا بعد الذنب",
+  "published": true,
+  "babIds": [1],
+  "useVideoPicture": false
+}
+
 ### 17. The clip as the app gets it: "links" has one entry per link, video first, each with its site (the app names it in the line under the buttons),
 ### the plain url, the openUrl at the start, and opensAtStart.
 GET {{base}}/clips/1

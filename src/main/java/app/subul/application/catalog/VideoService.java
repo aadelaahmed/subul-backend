@@ -25,14 +25,16 @@ public class VideoService {
     private final VideoRepository videos;
     private final SourceRepository sources;
     private final VideoMetadataClient youtube;
+    private final LinkPreviewClient previews;
     private final Clock clock;
     private final LinkSites sites;
 
-    public VideoService(VideoRepository videos, SourceRepository sources, VideoMetadataClient youtube, Clock clock,
-                        VideoSettings settings) {
+    public VideoService(VideoRepository videos, SourceRepository sources, VideoMetadataClient youtube,
+                        LinkPreviewClient previews, Clock clock, VideoSettings settings) {
         this.videos = videos;
         this.sources = sources;
         this.youtube = youtube;
+        this.previews = previews;
         this.clock = clock;
         this.sites = settings.sites();
     }
@@ -68,8 +70,10 @@ public class VideoService {
     }
 
     /**
-     * Finds or creates the row for a link. Calls YouTube only for new videos or videos we never got metadata
-     * for, so re-using a video costs no API quota. A YouTube Music link is the same row as the YouTube video.
+     * Finds or creates the row for a link. Asks the site about it only for new links or links we never got metadata
+     * for, so re-using a video costs no API quota: YouTube (title, length, picture), or the free preview of
+     * SoundCloud and Spotify (title and picture, so an audio-only clip shows its artwork). A YouTube Music link is
+     * the same row as the YouTube video.
      */
     public Video resolve(String url, Long sourceId, Kind kind) {
         VideoRef ref = check(url, kind);
@@ -79,8 +83,10 @@ public class VideoService {
         var existing = videos.findByRef(ref.platform(), ref.externalId());
         boolean needsMetadata = existing.map(v -> v.fetchedAt() == null).orElse(true);
         VideoMetadata meta = null;
-        if (needsMetadata && VideoRef.YOUTUBE.equals(ref.platform())) {
-            meta = youtube.fetch(ref.externalId()).orElse(null);
+        if (needsMetadata) {
+            meta = VideoRef.YOUTUBE.equals(ref.platform())
+                    ? youtube.fetch(ref.externalId()).orElse(null)
+                    : previews.fetch(ref.canonicalUrl()).orElse(null);
         }
         if (existing.isPresent() && meta == null && sourceId == null) {
             return existing.get();

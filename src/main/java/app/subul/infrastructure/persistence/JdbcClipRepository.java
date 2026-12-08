@@ -32,7 +32,7 @@ class JdbcClipRepository implements ClipRepository {
      * clip's. {@code a} is the audio link, when there is one.
      */
     private static final String SELECT = """
-            SELECT c.id, c.title, c.summary, c.start_sec, c.end_sec, c.is_published, c.length, c.length_manual,
+            SELECT c.id, c.title, c.summary, c.start_sec, c.end_sec, c.is_published, c.length, c.length_manual, c.use_video_picture,
                    c.video_id AS clip_video_id, c.audio_id AS clip_audio_id,
                    m.id AS main_id, m.platform, m.external_id, m.url AS main_url, m.title AS main_title,
                    m.channel_title, m.duration_sec, m.thumbnail_url,
@@ -86,7 +86,8 @@ class JdbcClipRepository implements ClipRepository {
                 new ClipView.VideoInfo(rs.getLong("main_id"), platform, rs.getString("main_title"),
                         rs.getString("channel_title"), duration, thumbnail),
                 sourceId == null ? null : new ClipView.SourceInfo(sourceId, rs.getString("source_name")),
-                List.copyOf(links));
+                List.copyOf(links),
+                rs.getBoolean("use_video_picture"));
         return new RankedClip(view, rs.getLong("sort_key"), rs.getBoolean("is_published"), rs.getBoolean("length_manual"),
                 videoId, audioId);
     };
@@ -209,6 +210,13 @@ class JdbcClipRepository implements ClipRepository {
                 .param("id", id)
                 .param("videoId", videoId, java.sql.Types.BIGINT)
                 .param("audioId", audioId, java.sql.Types.BIGINT)
+                .update());
+    }
+
+    public int setUseVideoPicture(long id, boolean useVideoPicture) {
+        return Sql.write(() -> jdbc.sql("UPDATE clips SET use_video_picture = :use, updated_at = now() WHERE id = :id")
+                .param("id", id)
+                .param("use", useVideoPicture)
                 .update());
     }
 

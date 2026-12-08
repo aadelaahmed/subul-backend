@@ -189,6 +189,31 @@ class AudioLinksIT extends IntegrationTest {
                 .containsExactly(clipId);
     }
 
+    @Test
+    void thePictureIsTheYouTubeOneWhenThereIsOne_elseTheAudioArtwork() {
+        String admin = newAdmin();
+        long bab = newBab(admin, true);
+        String sound = soundcloud();
+        String artwork = "https://i1.sndcdn.com/artworks-" + unique("a") + "-t500x500.jpg";
+        long audioOnly = newAudioClip(admin, sound, 0, bab);
+        // What the SoundCloud preview stores when the link is added (previews are off in tests).
+        jdbc.sql("UPDATE videos SET thumbnail_url = :t WHERE url = :u").param("t", artwork).param("u", sound).update();
+
+        assertThat(((Map) get("/api/v1/clips/" + audioOnly).get("video")).get("thumbnailUrl")).isEqualTo(artwork);
+
+        // A video site with no picture (Facebook) beside it: the audio artwork still shows.
+        long facebook = ((Number) ((Map) post("/api/v1/admin/clips", Map.of("url", "https://facebook.com/watch?v=" + unique("f"),
+                "audioUrl", sound, "title", "T", "length", "long", "babIds", List.of(bab)), admin).get("clip")).get("id")).longValue();
+        assertThat(((Map) get("/api/v1/clips/" + facebook).get("video")).get("thumbnailUrl")).isEqualTo(artwork);
+
+        // With a YouTube link, the YouTube picture wins.
+        String video = newVideoId();
+        long both = ((Number) ((Map) post("/api/v1/admin/clips", Map.of("url", youtube(video), "audioUrl", sound,
+                "title", "T", "length", "long", "babIds", List.of(bab)), admin).get("clip")).get("id")).longValue();
+        assertThat(((Map) get("/api/v1/clips/" + both).get("video")).get("thumbnailUrl"))
+                .isEqualTo("https://i.ytimg.com/vi/" + video + "/hqdefault.jpg");
+    }
+
     private static Map<String, Object> with(Map<String, Object> base, String key, Object value) {
         Map<String, Object> m = new java.util.HashMap<>(base);
         m.put(key, value);

@@ -31,6 +31,7 @@ import org.springframework.web.client.RestClient;
         "app.auth.dev-login-enabled=true",
         "app.submissions.max-per-day=5",
         "app.youtube.api-key=",
+        "app.oembed.enabled=false",  // tests never call SoundCloud or Spotify
         "app.cors.allowed-origins=http://localhost:*"})
 @Import(TestcontainersConfig.class)
 @SuppressWarnings({"rawtypes", "unchecked"})

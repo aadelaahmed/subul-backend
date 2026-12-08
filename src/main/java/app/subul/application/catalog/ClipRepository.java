@@ -36,6 +36,9 @@ public interface ClipRepository {
     /** Only the links change. */
     int setLinks(long id, Long videoId, Long audioId);
 
+    /** The admin's «استخدم صورة الفيديو»: only this changes. */
+    int setUseVideoPicture(long id, boolean useVideoPicture);
+
     /** The admin's pick: also marks the length as chosen by hand. */
     int setLength(long id, String length);
 

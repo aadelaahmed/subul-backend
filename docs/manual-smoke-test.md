@@ -83,7 +83,7 @@ Use real lessons from your channels (e.g. بودكاست وعي). Add one clip p
 | YouTube `youtube.com/watch?v=…&t=…`, `youtu.be/…?t=…` | YouTube app (or browser) **at 41:05**; button says "شاهد من الدقيقة 41:05" |
 | YouTube Shorts `youtube.com/shorts/…` | Opens the short. Check whether the start minute is kept (Shorts may ignore it) |
 | YouTube Music `music.youtube.com/watch?v=…` (audio field) | Opens **YouTube Music** from the beginning; button «استمع إلى التسجيل» and the note says go to 41:05. Check whether YouTube Music would honour a time: if it does, the server can add one |
-| SoundCloud `soundcloud.com/…` (audio field) | SoundCloud app/browser at 41:05; button «استمع من الدقيقة 41:05» with the headphones icon; the line under it says «يفتح في ساوند كلاود عند بداية الجزء المختار» |
+| SoundCloud `soundcloud.com/…` (audio field) | SoundCloud app/browser at 41:05; button «استمع من الدقيقة 41:05» with the headphones icon; the line under it says «يفتح في ساوند كلاود عند بداية الجزء المختار». The clip shows the episode's SoundCloud artwork (no YouTube link beside it) |
 | Facebook `facebook.com/watch/?v=…`, `fb.watch/…`, `web.facebook.com/…` | Facebook opens the video **from the beginning**; button says "شاهد الفيديو" and the note says go to 41:05 |
 | Instagram reel, TikTok | Same as Facebook: opens at the beginning, note shows the minute |
 | Spotify episode (audio field) | Spotify from the beginning; button «استمع إلى التسجيل», the note says go to 41:05 |
@@ -132,6 +132,8 @@ For each accepted row:
 - [ ] Small phone, largest font, in the clip editor and the accept dialog: the three choices and their hints show in full; nothing cut. The hints say أقل من 8 دقائق / من 8 إلى 45 دقيقة / أكثر من 45 دقيقة (or the minutes set on the server; after changing them, restart the app).
 - [ ] Import: each row's kind is computed from its times; **نوع المقاطع التي لا نعرف مدتها (اختياري)** is used only for rows with no end time from sites that don't give the length. Leave it empty with such a row → that row says why it failed; the others are added.
 - [ ] User side: a bab with more than one kind shows **الكل** and a chip for each kind it has (قصيرة · متوسطة · طويلة) with counts; each chip lists only that kind, in the admin's order; **المقطع التالي** stays inside it. A bab with one kind shows no chips. Each card has its tag; the clip screen names the kind.
+- [ ] Picture switch («استخدم صورة الفيديو»): open a clip with a YouTube link in the editor → both pictures side by side, «صورة الفيديو» outlined. Tap «صورة سُبُل» (or the switch), save → a normal account sees Subul's picture (night navy, amber light, the word سُبُل) on the card and the clip page. Switch it back on → the YouTube picture again. **قبول** a suggestion with the switch off → the new clip shows Subul's picture. Import with the switch off → every new clip does.
+- [ ] Siraj look (doc 33), light and dark: the lamp glow at the top of each screen, the square back buttons, bold titles; a bab opens with the dark rounded header and «شغّل أول مقطع»; each clip row has its picture at the side with the length on it. A picture that is still loading (or never loads) shows Subul's picture, never an empty box.
 - [ ] Import (laptop web build is easiest): copy 3 rows from Google Sheets (one with an unknown bab) → preview says 2 ready, 1 with a problem → import → the 2 clips are in their abwab.
 
 ## 6. Device conditions

@@ -46,7 +46,8 @@ class ClipController {
      * The video link is {@code url} (the video is found or created) or {@code videoId} (an existing video), not
      * both; the audio link is {@code audioUrl}; at least one link. startSec defaults to the time in the link
      * (?t=75), else 0; published defaults to true. length is computed from the times and the video's length; give
-     * it to choose by hand (required when it can't be computed).
+     * it to choose by hand (required when it can't be computed). useVideoPicture («استخدم صورة الفيديو») defaults to
+     * true: false shows Subul's own picture instead of the link's.
      */
     record CreateClipRequest(
             @Size(max = 500) String url,
@@ -59,14 +60,16 @@ class ClipController {
             @Size(max = 1000) String summary,
             String length,
             Boolean published,
-            @NotEmpty List<@NotNull Long> babIds) {
+            @NotEmpty List<@NotNull Long> babIds,
+            Boolean useVideoPicture) {
     }
 
     /**
      * PUT replaces every field, so they are all required except endSec (null = to the end), summary and
      * length. A length different from the clip's is the admin's pick and is kept from then on; otherwise
      * it is computed again from the new times. The links, {@code url} (video) and {@code audioUrl}: omitted keeps
-     * the clip's link, "" removes it, a link replaces it; at least one must remain.
+     * the clip's link, "" removes it, a link replaces it; at least one must remain. useVideoPicture: omitted keeps
+     * the clip's.
      */
     record UpdateClipRequest(
             @Size(max = 500) String url,
@@ -77,7 +80,8 @@ class ClipController {
             @Size(max = 1000) String summary,
             String length,
             @NotNull Boolean published,
-            @NotEmpty List<@NotNull Long> babIds) {
+            @NotEmpty List<@NotNull Long> babIds,
+            Boolean useVideoPicture) {
     }
 
     /** The length switch: only {@code length} changes. */
@@ -111,7 +115,8 @@ class ClipController {
     @Operation(summary = "Add a clip directly, from a video link, an audio link (or both), or an existing video")
     ClipService.AdminClip create(@Valid @RequestBody CreateClipRequest r, @AuthenticationPrincipal Jwt jwt) {
         return addClip.add(new AddClipService.NewClip(r.url(), r.audioUrl(), r.videoId(), r.sourceId(), r.startSec(),
-                r.endSec(), r.title(), r.summary(), r.length(), r.published(), r.babIds()), CurrentUser.id(jwt));
+                r.endSec(), r.title(), r.summary(), r.length(), r.published(), r.babIds(), r.useVideoPicture()),
+                CurrentUser.id(jwt));
     }
 
     @PutMapping("/api/v1/admin/clips/{id}")
@@ -120,7 +125,7 @@ class ClipController {
     ClipService.AdminClip update(@PathVariable long id, @Valid @RequestBody UpdateClipRequest r) {
         return addClip.edit(id, new AddClipService.EditedClip(r.url(), r.audioUrl(),
                 new ClipService.ClipFields(r.startSec(), r.endSec(), r.title(), r.summary(), r.length(),
-                        r.published(), r.babIds())));
+                        r.published(), r.babIds(), r.useVideoPicture())));
     }
 
     @PutMapping("/api/v1/admin/clips/{id}/published")

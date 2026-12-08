@@ -5,8 +5,8 @@ import java.util.Optional;
 import app.subul.domain.catalog.VideoMetadata;
 
 /**
- * Port: asks a video site about a video. Implemented by {@code infrastructure.youtube.YouTubeClient}; an
- * oEmbed client for other sites (P2-23) would be another adapter behind the same port.
+ * Port: asks YouTube about a video. Implemented by {@code infrastructure.youtube.YouTubeClient}. Other sites'
+ * previews (SoundCloud, Spotify) go through {@link LinkPreviewClient}.
  */
 public interface VideoMetadataClient {
 

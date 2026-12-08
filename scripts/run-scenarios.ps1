@@ -38,6 +38,8 @@ $base = 'http://127.0.0.1:8080'   # not 'localhost': that may try IPv6 first, an
 function Healthy { try { (Invoke-RestMethod "$base/actuator/health" -TimeoutSec 3).status -eq 'UP' } catch { $false } }
 
 $server = $null
+# Databases earlier runs left behind (only ones no running backend or test holds; NEXT-TASKS 3b).
+& (Join-Path $PSScriptRoot 'stop-backend.ps1') -CleanOnly *>> $log
 $busy = Get-NetTCPConnection -LocalPort 8080 -State Listen -ErrorAction SilentlyContinue
 if ($busy) {
     if (Healthy) { Log "using the backend already running on 8080 (process $($busy[0].OwningProcess)); it is left running" }
@@ -86,9 +88,9 @@ if ($Demo) {
 
 if ($server -and -not $KeepRunning) {
     Log 'stopping backend'
-    $listener = Get-NetTCPConnection -LocalPort 8080 -State Listen -ErrorAction SilentlyContinue
-    if ($listener) { Stop-Process -Id $listener[0].OwningProcess -Force -ErrorAction SilentlyContinue }
-    Start-Sleep -Seconds 3
+    # Also stops the embedded PostgreSQL it started, which a forced stop would leave running (NEXT-TASKS 3b).
+    & (Join-Path $PSScriptRoot 'stop-backend.ps1') *>> $log
+    Start-Sleep -Seconds 1
     if (-not $server.HasExited) { Stop-Process -Id $server.Id -Force -ErrorAction SilentlyContinue }
 } elseif ($server) {
     Log "backend left running on $base (stop-backend.bat stops it)"

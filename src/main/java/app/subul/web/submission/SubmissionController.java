@@ -60,7 +60,8 @@ class SubmissionController {
     record AcceptRequest(Long existingClipId, @Size(max = 500) String url, @Size(max = 500) String audioUrl,
                          @Size(max = 200) String title, @Size(max = 1000) String summary,
                          @PositiveOrZero Integer startSec, @Positive Integer endSec, String length,
-                         List<@NotNull Long> babIds, Long sourceId, @Size(max = 500) String note) {
+                         List<@NotNull Long> babIds, Long sourceId, @Size(max = 500) String note,
+                         Boolean useVideoPicture) {
     }
 
     record RejectRequest(@Size(max = 500) String note) {
@@ -112,7 +113,7 @@ class SubmissionController {
     Submission accept(@PathVariable long id, @Valid @RequestBody AcceptRequest r, @AuthenticationPrincipal Jwt jwt) {
         return service.accept(id, CurrentUser.id(jwt), new SubmissionService.Acceptance(
                 r.existingClipId(), r.url(), r.audioUrl(), r.title(), r.summary(), r.startSec(), r.endSec(),
-                r.length(), r.babIds(), r.sourceId(), r.note()));
+                r.length(), r.babIds(), r.sourceId(), r.note(), r.useVideoPicture()));
     }
 
     @PostMapping("/api/v1/admin/submissions/{id}/reject")

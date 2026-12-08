@@ -112,6 +112,22 @@ class ClipServiceTest {
     }
 
     @Test
+    void thePictureSwitch_isStoredOnlyWhenTurnedOffOrChanged() {
+        service.create(VIDEO, fields(0, null, "Title", List.of(1L)), 9L);
+        verify(clips, never()).setUseVideoPicture(anyLong(), org.mockito.ArgumentMatchers.anyBoolean());  // on by default
+
+        service.create(VIDEO, new ClipFields(0, null, "Title", null, null, true, List.of(1L), false), 9L);
+        verify(clips).setUseVideoPicture(5, false);
+
+        when(videos.get(3)).thenReturn(VIDEO);
+        service.update(5, new ClipFields(0, null, "Title", null, null, true, List.of(1L)));  // not sent: kept
+        service.update(5, new ClipFields(0, null, "Title", null, null, true, List.of(1L), true));  // already on
+        verify(clips, never()).setUseVideoPicture(5, true);
+        service.update(5, new ClipFields(0, null, "Title", null, null, true, List.of(1L), false));
+        verify(clips, org.mockito.Mockito.times(2)).setUseVideoPicture(5, false);
+    }
+
+    @Test
     void updateKeepsOrderInAbwabItStaysInAndDropsTheRest() {
         when(clips.findById(5)).thenReturn(Optional.of(ranked(5)));
         when(videos.get(3)).thenReturn(VIDEO);

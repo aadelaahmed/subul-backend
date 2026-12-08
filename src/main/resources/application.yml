@@ -114,6 +114,10 @@ app:
     # then the app shows its domain).
     allowed-hosts: ${SUBUL_VIDEO_HOSTS:youtube.com,facebook.com,instagram.com,tiktok.com}
     audio-hosts: ${SUBUL_AUDIO_HOSTS:soundcloud.com,spotify.com,music.youtube.com}
+  oembed:
+    # Look up the title and picture of SoundCloud and Spotify links (free, no key) when they are first added, so an
+    # audio-only clip shows its artwork. false: never call those sites.
+    enabled: ${SUBUL_OEMBED_ENABLED:true}
   youtube:
     # YouTube Data API v3 key. Optional in dev: without it, resolving a link only parses the id.
     api-key: ${YOUTUBE_API_KEY:}

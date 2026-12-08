@@ -38,8 +38,9 @@ class VideoServiceTest {
     final VideoRepository videos = mock(VideoRepository.class);
     final SourceRepository sources = mock(SourceRepository.class);
     final VideoMetadataClient youtube = mock(VideoMetadataClient.class);
+    final LinkPreviewClient previews = mock(LinkPreviewClient.class);
     final VideoService service =
-            new VideoService(videos, sources, youtube, Clock.fixed(NOW, ZoneOffset.UTC), new VideoSettings(List.of(), List.of()));
+            new VideoService(videos, sources, youtube, previews, Clock.fixed(NOW, ZoneOffset.UTC), new VideoSettings(List.of(), List.of()));
 
     static Video row(OffsetDateTime fetchedAt) {
         return new Video(1, "youtube", ID, "https://www.youtube.com/watch?v=" + ID, "T", "C", 600, null, null, fetchedAt);
@@ -93,6 +94,35 @@ class VideoServiceTest {
     }
 
     @Test
+    void aNewSoundCloudLinkGetsItsPictureFromThePreview_once() {
+        VideoMetadata artwork = new VideoMetadata("حلقة 12 by بودكاست وعي", "بودكاست وعي", null, "https://i1.sndcdn.com/a.jpg");
+        String clean = "https://soundcloud.com/show/episode-1";
+        when(videos.findByRef("other", clean)).thenReturn(Optional.empty());
+        when(previews.fetch(clean)).thenReturn(Optional.of(artwork));
+        when(videos.upsert(any(), any(), any(), any())).thenReturn(row(NOW.atOffset(ZoneOffset.UTC)));
+
+        service.resolve(clean + "?utm_source=clipboard", null, Kind.AUDIO);
+
+        verify(previews).fetch(clean);  // the clean link, without tracking
+        verify(videos).upsert(any(), eq(artwork), isNull(), eq(NOW.atOffset(ZoneOffset.UTC)));
+        verify(youtube, never()).fetch(anyString());
+    }
+
+    @Test
+    void aKnownLinkWithItsPictureIsNotLookedUpAgain_andYouTubeNeverUsesThePreview() {
+        Video known = new Video(2, "other", "https://soundcloud.com/a/b", "https://soundcloud.com/a/b", "T", null, null,
+                "https://i1.sndcdn.com/a.jpg", null, NOW.atOffset(ZoneOffset.UTC));
+        when(videos.findByRef("other", "https://soundcloud.com/a/b")).thenReturn(Optional.of(known));
+        assertThat(service.resolve("https://soundcloud.com/a/b", null, Kind.AUDIO)).isSameAs(known);
+
+        when(videos.findByRef("youtube", ID)).thenReturn(Optional.empty());
+        when(videos.upsert(any(), any(), any(), any())).thenReturn(row(NOW.atOffset(ZoneOffset.UTC)));
+        service.resolve("https://youtu.be/" + ID, null);
+
+        verify(previews, never()).fetch(anyString());
+    }
+
+    @Test
     void givingASourceUpdatesAKnownVideo() {
         when(sources.findById(5)).thenReturn(Optional.of(new Source(5, "S", null, null, null)));
         when(videos.findByRef("youtube", ID)).thenReturn(Optional.of(row(NOW.atOffset(ZoneOffset.UTC))));
@@ -126,7 +156,7 @@ class VideoServiceTest {
     static final List<String> LAUNCH_AUDIO = List.of("soundcloud.com", "spotify.com", "music.youtube.com");
 
     VideoService allowing(String... videoHosts) {
-        return new VideoService(videos, sources, youtube, Clock.fixed(NOW, ZoneOffset.UTC),
+        return new VideoService(videos, sources, youtube, previews, Clock.fixed(NOW, ZoneOffset.UTC),
                 new VideoSettings(List.of(videoHosts), LAUNCH_AUDIO));
     }
 

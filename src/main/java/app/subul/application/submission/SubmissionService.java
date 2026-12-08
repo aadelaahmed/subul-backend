@@ -178,10 +178,18 @@ public class SubmissionService {
      * Links, {@code url} (video) and {@code audioUrl}: null keeps the one the user sent, blank drops it, a link
      * replaces it or adds the one the user did not send. At least one must remain. When attaching to a clip we
      * already have, a link of a kind that clip lacks is added to it; its own links are never replaced.
+     * {@code useVideoPicture} («استخدم صورة الفيديو») is for a new clip: null keeps it on.
      */
     public record Acceptance(Long existingClipId, String url, String audioUrl, String title, String summary,
                              Integer startSec, Integer endSec, String length, List<Long> babIds, Long sourceId,
-                             String note) {
+                             String note, Boolean useVideoPicture) {
+
+        /** An acceptance that leaves the new clip showing its link's picture. */
+        public Acceptance(Long existingClipId, String url, String audioUrl, String title, String summary,
+                          Integer startSec, Integer endSec, String length, List<Long> babIds, Long sourceId,
+                          String note) {
+            this(existingClipId, url, audioUrl, title, summary, startSec, endSec, length, babIds, sourceId, note, null);
+        }
     }
 
     @Transactional
@@ -232,7 +240,8 @@ public class SubmissionService {
             Integer end = a.endSec() != null ? a.endSec() : s.endSec();
             String picked = ClipLength.parse(a.length(), "length");
             clipId = clips.create(new ClipService.Links(video, audio),
-                    new ClipService.ClipFields(start, end, a.title(), a.summary(), picked, true, babIds), adminId,
+                    new ClipService.ClipFields(start, end, a.title(), a.summary(), picked, true, babIds,
+                            a.useVideoPicture()), adminId,
                     s.url(), s.audioUrl()).clip().id();
         }
         submissions.markAccepted(id, clipId, adminId, blankToNull(a.note()), now());

@@ -35,10 +35,17 @@ public class AddClipService {
      * What the admin sends. The video link is {@code url} (a link) or {@code videoId} (a video we already have), not
      * both; the audio link is {@code audioUrl}; at least one link. {@code startSec} defaults to the time in the link
      * ({@code ?t=75}: the video link's, else the audio link's), else 0; {@code published} to true; {@code length}
-     * null = computed.
+     * null = computed; {@code useVideoPicture} («استخدم صورة الفيديو») to true.
      */
     public record NewClip(String url, String audioUrl, Long videoId, Long sourceId, Integer startSec, Integer endSec,
-                          String title, String summary, String length, Boolean published, List<Long> babIds) {
+                          String title, String summary, String length, Boolean published, List<Long> babIds,
+                          Boolean useVideoPicture) {
+
+        /** A clip that shows its link's picture. */
+        public NewClip(String url, String audioUrl, Long videoId, Long sourceId, Integer startSec, Integer endSec,
+                       String title, String summary, String length, Boolean published, List<Long> babIds) {
+            this(url, audioUrl, videoId, sourceId, startSec, endSec, title, summary, length, published, babIds, null);
+        }
     }
 
     public ClipService.AdminClip add(NewClip n, long createdBy) {
@@ -64,7 +71,8 @@ public class AddClipService {
         int start = n.startSec() != null ? n.startSec() : (startInLink != null ? startInLink : 0);
         boolean published = n.published() == null || n.published();
         return clips.create(new ClipService.Links(video, audio),
-                new ClipService.ClipFields(start, n.endSec(), n.title(), n.summary(), length, published, n.babIds()),
+                new ClipService.ClipFields(start, n.endSec(), n.title(), n.summary(), length, published, n.babIds(),
+                        n.useVideoPicture()),
                 createdBy, url, audioUrl);
     }
 

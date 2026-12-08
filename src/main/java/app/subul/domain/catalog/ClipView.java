@@ -11,6 +11,7 @@ import java.util.List;
  * A clip has a video link, an audio link, or both: {@code links}, the video one first. {@code openUrl},
  * {@code opensAtStart} and {@code video} describe the main link: the video one, or the audio one when there is
  * no video link. {@code video}'s picture and length fall back to the audio link's when the video link has none.
+ * {@code useVideoPicture} is the admin's «استخدم صورة الفيديو»: false means the app shows Subul's own picture.
  */
 public record ClipView(
         long id,
@@ -23,7 +24,27 @@ public record ClipView(
         String length,
         VideoInfo video,
         SourceInfo source,
-        List<Link> links) {
+        List<Link> links,
+        boolean useVideoPicture) {
+
+    /** A clip that shows its link's picture (the default). */
+    public ClipView(long id, String title, String summary, int startSec, Integer endSec, String openUrl,
+                    boolean opensAtStart, String length, VideoInfo video, SourceInfo source, List<Link> links) {
+        this(id, title, summary, startSec, endSec, openUrl, opensAtStart, length, video, source, links, true);
+    }
+
+    /**
+     * The clip as users see it: without the link's picture when an admin switched it off, so the app shows Subul's
+     * own. Admin views keep the picture, to show it beside the switch.
+     */
+    public ClipView forUsers() {
+        if (useVideoPicture || video == null || video.thumbnailUrl() == null) {
+            return this;
+        }
+        return new ClipView(id, title, summary, startSec, endSec, openUrl, opensAtStart, length,
+                new VideoInfo(video.id(), video.platform(), video.title(), video.channelTitle(), video.durationSec(), null),
+                source, links, false);
+    }
 
     public record VideoInfo(long id, String platform, String title, String channelTitle,
                             Integer durationSec, String thumbnailUrl) {
