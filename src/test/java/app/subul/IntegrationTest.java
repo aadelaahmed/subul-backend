@@ -32,6 +32,7 @@ import org.springframework.web.client.RestClient;
         "app.submissions.max-per-day=5",
         "app.youtube.api-key=",
         "app.oembed.enabled=false",  // tests never call SoundCloud or Spotify
+        "app.link-pictures.enabled=false",  // nor TikTok, Instagram or Facebook (LinkPictureIT mocks yt-dlp)
         "app.cors.allowed-origins=http://localhost:*"})
 @Import(TestcontainersConfig.class)
 @SuppressWarnings({"rawtypes", "unchecked"})

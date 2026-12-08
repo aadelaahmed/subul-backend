@@ -32,7 +32,9 @@ class ClipServiceTest {
     final ClipRepository clips = mock(ClipRepository.class);
     final BabRepository babs = mock(BabRepository.class);
     final VideoService videos = mock(VideoService.class);
-    final ClipService service = new ClipService(clips, babs, videos, new ClipLengths(new LengthBands(8, 45)));
+    final List<Long> wantedPictures = new java.util.ArrayList<>();
+    final ClipService service = new ClipService(clips, babs, videos, new ClipLengths(new LengthBands(8, 45)),
+            wantedPictures::add);
 
     /** A 10-minute video. */
     static final Video VIDEO = new Video(3, "youtube", "dQw4w9WgXcQ", "u", "T", null, 600, null, null, null);
@@ -288,5 +290,33 @@ class ClipServiceTest {
         service.addMissingLinks(5, new ClipService.Links(NO_DURATION, null));
 
         verify(clips, never()).setLinks(anyLong(), any(), any());
+    }
+
+    // ---------- Link pictures (doc 38) ----------
+
+    static final Video TIKTOK = new Video(8, "other", "https://www.tiktok.com/@u/video/7", "https://www.tiktok.com/@u/video/7",
+            null, null, null, null, null, null);
+
+    @Test
+    void savingAClipWithATikTokLinkWithoutAPicture_asksForIt_aYouTubeLinkDoesNot() {
+        when(clips.insert(any(), any(), eq(0), eq(60), eq("Title"), eq(null), eq("short"), eq(false), eq(true), eq(9L))).thenReturn(5L);
+
+        service.create(ClipService.Links.videoOnly(TIKTOK), new ClipFields(0, 60, "Title", null, "short", true, List.of(1L)), 9L);
+        assertThat(wantedPictures).containsExactly(8L);
+
+        wantedPictures.clear();
+        when(clips.insert(any(), any(), eq(0), eq(60), eq("Title"), eq(null), eq("short"), eq(true), eq(true), eq(9L))).thenReturn(5L);
+        service.create(ClipService.Links.videoOnly(VIDEO), new ClipFields(0, 60, "Title", null, "short", true, List.of(1L)), 9L);
+        assertThat(wantedPictures).isEmpty();
+    }
+
+    @Test
+    void aTikTokLinkThatHasItsPictureAlready_asksForNothing() {
+        Video kept = new Video(8, "other", "https://www.tiktok.com/@u/video/7", "https://www.tiktok.com/@u/video/7",
+                null, null, null, "/api/v1/videos/8/picture?v=1", null, null);
+        when(clips.insert(any(), any(), eq(0), eq(60), eq("Title"), eq(null), eq("short"), eq(false), eq(true), eq(9L))).thenReturn(5L);
+
+        service.create(ClipService.Links.videoOnly(kept), new ClipFields(0, 60, "Title", null, "short", true, List.of(1L)), 9L);
+        assertThat(wantedPictures).isEmpty();
     }
 }

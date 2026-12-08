@@ -182,3 +182,22 @@ Authorization: Bearer {{admin}}
 ### 18b. A pasted link (any form of it) finds its clip.
 GET {{base}}/admin/search?q=https://youtu.be/dQw4w9WgXcQ?t=75
 Authorization: Bearer {{admin}}
+
+### 19. A clip's own picture (NEXT-TASKS N12, doc 38): the image file itself is the body (JPEG or PNG, at most 10 MB).
+### The answer is the clip with "ownPicture": "/api/v1/clips/1/picture?v=…". Not a picture: 400 on "picture".
+PUT {{base}}/admin/clips/1/picture
+Authorization: Bearer {{admin}}
+Content-Type: image/png
+
+< ./picture-example.png
+
+### 19b. The picture as phones load it: a JPEG, kept for a year when ?v= is the current version. 404 when there is none.
+GET {{base}}/clips/1/picture
+
+### 19c. Take it away: the clip shows its link's picture (or Subul's) again.
+DELETE {{base}}/admin/clips/1/picture
+Authorization: Bearer {{admin}}
+
+### 19d. A TikTok, Instagram or Facebook link's picture, fetched by the server (yt-dlp) right after a clip with that link was
+### saved: the clip's "video.thumbnailUrl" is then this path with ?v=. 404 while there is none.
+GET {{base}}/videos/1/picture

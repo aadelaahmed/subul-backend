@@ -37,5 +37,16 @@ class ClipViewTest {
                 new ClipView.VideoInfo(3, "youtube", null, null, null, "p"), null, List.of());
         assertThat(old.useVideoPicture()).isTrue();
         assertThat(old.forUsers().video().thumbnailUrl()).isEqualTo("p");
+        assertThat(old.ownPicture()).isNull();
+    }
+
+    @Test
+    void theClipsOwnPictureReachesUsers_evenWithTheLinkPictureSwitchedOff() {
+        String own = ClipView.picturePath(1, 1733670000123L);
+        ClipView clip = new ClipView(1, "T", null, 0, null, "u", true, "short",
+                new ClipView.VideoInfo(3, "tiktok", "V", "C", 30, "p"), null, List.of(), false, own);
+        ClipView users = clip.forUsers();
+        assertThat(users.ownPicture()).isEqualTo("/api/v1/clips/1/picture?v=1733670000123");
+        assertThat(users.video().thumbnailUrl()).isNull();
     }
 }
