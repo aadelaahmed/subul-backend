@@ -145,8 +145,21 @@ class ClipController {
     @DeleteMapping("/api/v1/admin/clips/{id}")
     @ResponseStatus(HttpStatus.NO_CONTENT)
     @Tag(name = "Admin: clips")
-    @Operation(summary = "Delete a clip. Refused (409) if it came from an accepted suggestion; unpublish instead.")
+    @Operation(summary = "Delete a clip. One from an accepted suggestion too: the suggestion stays, without its clip.")
     void delete(@PathVariable long id) {
         service.delete(id);
+    }
+
+    record DeleteClipsRequest(@NotEmpty List<@NotNull Long> ids) {
+    }
+
+    record Deleted(int clips) {
+    }
+
+    @PostMapping("/api/v1/admin/clips/delete")
+    @Tag(name = "Admin: clips")
+    @Operation(summary = "Delete several clips at once (all or none: an unknown id is a 404)")
+    Deleted deleteMany(@Valid @RequestBody DeleteClipsRequest r) {
+        return new Deleted(service.delete(r.ids()));
     }
 }

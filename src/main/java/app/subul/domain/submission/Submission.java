@@ -12,12 +12,25 @@ import java.util.stream.Stream;
  * <p>
  * A video link ({@code url}), an audio link ({@code audioUrl}), or both; never neither. Each has its key
  * ({@code platform:externalId}, e.g. {@code youtube:dQw4w9WgXcQ}), null when that link is missing.
+ * <p>
+ * {@code babId} is null once its bab was deleted; {@code babName} stays (doc 39). {@code clipId} is null for an accepted
+ * suggestion whose clip was deleted since. {@code version} counts the user's edits (1 when sent); {@code editedAt} is the
+ * last one, null when never edited.
  */
 public record Submission(
         long id, long userId, String userName, String url, String videoKey, String audioUrl, String audioKey,
-        long babId, String babName, Integer startSec, Integer endSec, String length, String reason, String status,
+        Long babId, String babName, Integer startSec, Integer endSec, String length, String reason, String status,
         OffsetDateTime createdAt, OffsetDateTime expiresAt, Long reviewedBy, OffsetDateTime reviewedAt,
-        String reviewNote, Long clipId) {
+        String reviewNote, Long clipId, int version, OffsetDateTime editedAt) {
+
+    /** A suggestion never edited (version 1). */
+    public Submission(long id, long userId, String userName, String url, String videoKey, String audioUrl,
+                      String audioKey, long babId, String babName, Integer startSec, Integer endSec, String length,
+                      String reason, String status, OffsetDateTime createdAt, OffsetDateTime expiresAt,
+                      Long reviewedBy, OffsetDateTime reviewedAt, String reviewNote, Long clipId) {
+        this(id, userId, userName, url, videoKey, audioUrl, audioKey, (Long) babId, babName, startSec, endSec, length,
+                reason, status, createdAt, expiresAt, reviewedBy, reviewedAt, reviewNote, clipId, 1, null);
+    }
 
     public static final String PENDING = "pending";
 

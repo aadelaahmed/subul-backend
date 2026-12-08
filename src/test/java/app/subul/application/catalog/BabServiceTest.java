@@ -63,18 +63,38 @@ class BabServiceTest {
     }
 
     @Test
-    void aBabThatIsTheOnlyBabOfAClipCannotBeDeleted() {
-        when(clips.clipIdsOnlyInBab(1)).thenReturn(List.of(11L));
-        var e = assertDomainError(() -> service.delete(1), Reason.CONFLICT);
-        assertThat(e.getMessage()).startsWith("1 clip(s) are only in this bab");
+    void deletingABab_deletesTheClipsOnlyInIt_andKeepsTheOthers() {
+        when(clips.clipIdsOnlyIn(List.of(1L))).thenReturn(List.of(11L, 12L));
+
+        BabService.DeleteResult result = service.delete(1);
+
+        assertThat(result).isEqualTo(new BabService.DeleteResult(1, 2));
+        verify(clips).delete(11L);
+        verify(clips).delete(12L);
+        verify(babs).delete(1L);
+    }
+
+    @Test
+    void aDryRun_saysWhatWouldGo_andDeletesNothing() {
+        when(babs.findById(2)).thenReturn(Optional.of(new Bab(2, "b", "B", null, 0, true, 0, 0, 0)));
+        when(clips.clipIdsOnlyIn(List.of(1L, 2L))).thenReturn(List.of(11L));
+
+        assertThat(service.delete(List.of(1L, 2L, 1L), true)).isEqualTo(new BabService.DeleteResult(2, 1));
+
+        verify(clips, never()).delete(anyLong());
         verify(babs, never()).delete(anyLong());
     }
 
     @Test
-    void aBabWhoseClipsAreAlsoElsewhereIsDeleted() {
-        when(clips.clipIdsOnlyInBab(1)).thenReturn(List.of());
-        when(babs.delete(1)).thenReturn(1);
-        service.delete(1);
-        verify(babs).delete(1);
+    void anUnknownBabInTheList_deletesNothing() {
+        when(babs.findById(9)).thenReturn(Optional.empty());
+        assertDomainError(() -> service.delete(List.of(1L, 9L), false), Reason.NOT_FOUND);
+        verify(clips, never()).delete(anyLong());
+        verify(babs, never()).delete(anyLong());
+    }
+
+    @Test
+    void anEmptyList_isRefused() {
+        assertDomainError(() -> service.delete(List.of(), false), Reason.INVALID);
     }
 }

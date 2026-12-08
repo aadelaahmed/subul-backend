@@ -99,8 +99,19 @@ class AdminBabController {
 
     @DeleteMapping("/{id}")
     @ResponseStatus(HttpStatus.NO_CONTENT)
-    @Operation(summary = "Delete a bab; its clips stay in their other abwab. Refused (409) if a clip is only in this bab or suggestions point to it; unpublish instead.")
+    @Operation(summary = "Delete a bab, with the clips that are only in it; clips also in other abwab stay there. Suggestions keep the bab's name.")
     void delete(@PathVariable long id) {
         service.delete(id);
+    }
+
+    /** {@code dryRun}: delete nothing, only say how many abwab and clips would go (for the confirm dialog). */
+    record DeleteManyRequest(@jakarta.validation.constraints.NotEmpty List<@jakarta.validation.constraints.NotNull Long> ids,
+                             Boolean dryRun) {
+    }
+
+    @PostMapping("/delete")
+    @Operation(summary = "Delete several abwab at once, each with the clips only in it (or, with dryRun, say how many would go)")
+    BabService.DeleteResult deleteMany(@Valid @RequestBody DeleteManyRequest r) {
+        return service.delete(r.ids(), Boolean.TRUE.equals(r.dryRun()));
     }
 }

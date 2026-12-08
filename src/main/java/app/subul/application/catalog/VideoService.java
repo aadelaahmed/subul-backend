@@ -114,6 +114,33 @@ public class VideoService {
                 : "Links from " + site + " are video: send it as url");
     }
 
+    /**
+     * The picture of each link we know, by key ({@code platform:externalId}): as clips show it (YouTube's, a site's
+     * artwork, or the copy kept here). A YouTube link we have no row for still gets YouTube's standard picture. No
+     * network call. Keys with no picture are left out.
+     */
+    public java.util.Map<String, String> picturesByKey(java.util.Collection<String> keys) {
+        java.util.Map<String, String> pictures = new java.util.HashMap<>();
+        if (keys == null || keys.isEmpty()) {
+            return pictures;
+        }
+        for (Video v : videos.findByKeys(keys)) {
+            if (v.thumbnailUrl() != null) {
+                pictures.put(v.platform() + ":" + v.externalId(), v.thumbnailUrl());
+            }
+        }
+        for (String key : keys) {
+            if (!pictures.containsKey(key) && key.startsWith(VideoRef.YOUTUBE + ":")) {
+                String picture = app.subul.domain.catalog.Thumbnails.forVideo(VideoRef.YOUTUBE,
+                        key.substring(VideoRef.YOUTUBE.length() + 1), null);
+                if (picture != null) {
+                    pictures.put(key, picture);
+                }
+            }
+        }
+        return pictures;
+    }
+
     public Video get(long id) {
         return videos.findById(id).orElseThrow(() -> DomainException.notFound("Video " + id));
     }

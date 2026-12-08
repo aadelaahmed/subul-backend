@@ -243,17 +243,18 @@ class SubmissionIT extends IntegrationTest {
     }
 
     @Test
-    void anAcceptedSuggestionKeepsItsClip() {
+    void anAcceptedSuggestionsClipCanBeDeleted_theSuggestionStaysWithoutIt(/* doc 39 */) {
         String admin = newAdmin();
         long bab = newBab(admin, true);
-        long id = submit(newUser(), youtube(newVideoId()), bab);
+        String user = newUser();
+        long id = submit(user, youtube(newVideoId()), bab);
         long clip = ((Number) post("/api/v1/admin/submissions/" + id + "/accept", Map.of("title", "T", "length", "long"), admin)
                 .get("clipId")).longValue();
 
-        assertThat(delete("/api/v1/admin/clips/" + clip, admin).status()).isEqualTo(409);
-        // Unpublishing is the way to hide it.
-        assertThat(put("/api/v1/admin/clips/" + clip, Map.of("startSec", 0, "title", "T", "published", false,
-                "babIds", List.of(bab)), admin).status()).isEqualTo(200);
+        assertThat(delete("/api/v1/admin/clips/" + clip, admin).status()).isEqualTo(204);
+        Map mine = find((List) get("/api/v1/me/submissions", user).get("items"), "id", (int) id);
+        assertThat(mine).containsEntry("status", "accepted");
+        assertThat(mine.get("clipId")).isNull();
     }
 
     // ---------- Expiry ----------

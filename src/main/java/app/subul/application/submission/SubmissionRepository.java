@@ -31,6 +31,16 @@ public interface SubmissionRepository {
 
     List<Submission> findByStatus(String status, OffsetDateTime now, int limit);
 
+    /** Suggestions in one status, newest first (pending ones that ran out are left out). */
+    List<Submission> listByStatus(String status, OffsetDateTime now, int limit);
+
+    /** How many suggestions in this status (pending: not run out) share this link key, as their group key. */
+    int countSameLink(String groupKey, String status, OffsetDateTime now);
+
+    /** The user's edit of a pending suggestion: every field, the bab's name, version + 1, edited_at. */
+    void update(long id, String url, String videoKey, String audioUrl, String audioKey, long babId, Integer startSec,
+                Integer endSec, String length, String reason, OffsetDateTime now);
+
     /** Clips we already have with any of these links, video or audio ({@code platform:externalId} keys): one row per key matched. */
     List<ExistingClip> existingClipsFor(Collection<String> videoKeys);
 

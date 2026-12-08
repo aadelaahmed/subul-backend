@@ -302,6 +302,20 @@ class JdbcClipRepository implements ClipRepository {
                 .query(Long.class).list();
     }
 
+    public List<Long> clipIdsOnlyIn(java.util.Collection<Long> babIds) {
+        if (babIds.isEmpty()) {
+            return List.of();
+        }
+        return jdbc.sql("""
+                        SELECT DISTINCT cb.clip_id FROM clip_babs cb
+                        WHERE cb.bab_id IN (:babIds)
+                          AND NOT EXISTS (SELECT 1 FROM clip_babs o WHERE o.clip_id = cb.clip_id AND o.bab_id NOT IN (:babIds))
+                        ORDER BY cb.clip_id
+                        """)
+                .param("babIds", babIds)
+                .query(Long.class).list();
+    }
+
     public void setSortOrder(long clipId, long babId, int sortOrder) {
         Sql.write(() -> jdbc.sql("UPDATE clip_babs SET sort_order = :sortOrder WHERE clip_id = :clipId AND bab_id = :babId")
                 .param("sortOrder", sortOrder)

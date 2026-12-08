@@ -16,6 +16,7 @@ import org.springframework.security.oauth2.jwt.Jwt;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
+import org.springframework.web.bind.annotation.PutMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.ResponseStatus;
@@ -45,14 +46,19 @@ class SubmissionController {
             @Size(max = 1000) String reason) {  // optional: why it fits the bab
     }
 
-    /** What a user sees about their own suggestion. No reviewer identity. {@code url} or {@code audioUrl} may be null. */
-    record MySubmission(long id, String url, String audioUrl, long babId, String babName, Integer startSec,
+    /**
+     * What a user sees about their own suggestion. No reviewer identity. {@code url} or {@code audioUrl} may be null;
+     * {@code babId} too, once that bab was deleted (babName stays). {@code editedAt}: their last edit (doc 39).
+     */
+    record MySubmission(long id, String url, String audioUrl, Long babId, String babName, Integer startSec,
                         Integer endSec, String length, String reason, String status, OffsetDateTime createdAt,
-                        OffsetDateTime expiresAt, String reviewNote, Long clipId) {
+                        OffsetDateTime expiresAt, String reviewNote, Long clipId, int version,
+                        OffsetDateTime editedAt) {
 
         static MySubmission of(Submission r) {
             return new MySubmission(r.id(), r.url(), r.audioUrl(), r.babId(), r.babName(), r.startSec(), r.endSec(),
-                    r.length(), r.reason(), r.status(), r.createdAt(), r.expiresAt(), r.reviewNote(), r.clipId());
+                    r.length(), r.reason(), r.status(), r.createdAt(), r.expiresAt(), r.reviewNote(), r.clipId(),
+                    r.version(), r.editedAt());
         }
     }
 
@@ -61,10 +67,11 @@ class SubmissionController {
                          @Size(max = 200) String title, @Size(max = 1000) String summary,
                          @PositiveOrZero Integer startSec, @Positive Integer endSec, String length,
                          List<@NotNull Long> babIds, Long sourceId, @Size(max = 500) String note,
-                         Boolean useVideoPicture) {
+                         Boolean useVideoPicture, Integer version) {
     }
 
-    record RejectRequest(@Size(max = 500) String note) {
+    /** {@code version}: the suggestion's version the admin decided on (doc 39); omitted skips the check. */
+    record RejectRequest(@Size(max = 500) String note, Integer version) {
     }
 
     // ---- Users ----
@@ -75,6 +82,14 @@ class SubmissionController {
     @Operation(summary = "Suggest a clip for a bab, with a video link, an audio link or both. It waits for review for a week.")
     MySubmission submit(@Valid @RequestBody SubmitRequest r, @AuthenticationPrincipal Jwt jwt) {
         return MySubmission.of(service.submit(CurrentUser.id(jwt), new SubmissionService.NewSubmission(
+                r.url(), r.audioUrl(), r.babId(), r.startSec(), r.endSec(), r.reason())));
+    }
+
+    @PutMapping("/api/v1/me/submissions/{id}")
+    @Tag(name = "Suggestions")
+    @Operation(summary = "Change my suggestion while it waits for review (all of it, as when sending it). 409 once reviewed or expired.")
+    MySubmission edit(@PathVariable long id, @Valid @RequestBody SubmitRequest r, @AuthenticationPrincipal Jwt jwt) {
+        return MySubmission.of(service.edit(CurrentUser.id(jwt), id, new SubmissionService.NewSubmission(
                 r.url(), r.audioUrl(), r.babId(), r.startSec(), r.endSec(), r.reason())));
     }
 
@@ -97,6 +112,20 @@ class SubmissionController {
         return service.reviewQueue(status);
     }
 
+    @GetMapping("/api/v1/admin/submissions/list")
+    @Tag(name = "Admin: suggestions")
+    @Operation(summary = "Suggestions in one status, newest first, one row each, with the link's picture and how many share the link (doc 39)")
+    List<SubmissionService.ReviewRow> list(@RequestParam(defaultValue = "pending") String status) {
+        return service.reviewList(status);
+    }
+
+    @GetMapping("/api/v1/admin/submissions/{id}")
+    @Tag(name = "Admin: suggestions")
+    @Operation(summary = "One suggestion to review: its picture, how many share its link, and the clips we already have from them")
+    SubmissionService.ReviewItem item(@PathVariable long id) {
+        return service.reviewItem(id);
+    }
+
     record PendingCount(int pending) {
     }
 
@@ -113,13 +142,13 @@ class SubmissionController {
     Submission accept(@PathVariable long id, @Valid @RequestBody AcceptRequest r, @AuthenticationPrincipal Jwt jwt) {
         return service.accept(id, CurrentUser.id(jwt), new SubmissionService.Acceptance(
                 r.existingClipId(), r.url(), r.audioUrl(), r.title(), r.summary(), r.startSec(), r.endSec(),
-                r.length(), r.babIds(), r.sourceId(), r.note(), r.useVideoPicture()));
+                r.length(), r.babIds(), r.sourceId(), r.note(), r.useVideoPicture()), r.version());
     }
 
     @PostMapping("/api/v1/admin/submissions/{id}/reject")
     @Tag(name = "Admin: suggestions")
     Submission reject(@PathVariable long id, @Valid @RequestBody(required = false) RejectRequest r,
                          @AuthenticationPrincipal Jwt jwt) {
-        return service.reject(id, CurrentUser.id(jwt), r == null ? null : r.note());
+        return service.reject(id, CurrentUser.id(jwt), r == null ? null : r.note(), r == null ? null : r.version());
     }
 }

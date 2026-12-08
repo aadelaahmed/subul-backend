@@ -232,6 +232,27 @@ public class ClipService {
         }
     }
 
+    /**
+     * Deletes clips, one or many (doc 39), those from accepted suggestions too: the suggestion stays, without its clip
+     * (the app says «لم يعد هذا المقطع متاحًا»). An unknown id: 404, and nothing is deleted.
+     *
+     * @return how many were deleted
+     */
+    @Transactional
+    public int delete(java.util.Collection<Long> ids) {
+        java.util.Set<Long> unique = new java.util.LinkedHashSet<>(ids);
+        if (unique.isEmpty()) {
+            throw DomainException.invalid("ids", "Choose at least one clip");
+        }
+        for (long id : unique) {
+            if (clips.findById(id).isEmpty()) {
+                throw DomainException.notFound("Clip " + id);
+            }
+        }
+        unique.forEach(clips::delete);
+        return unique.size();
+    }
+
     private String compute(Links links, ClipFields f, String... sentUrls) {
         List<String> urls = new ArrayList<>(links.urls());
         Stream.of(sentUrls).filter(Objects::nonNull).forEach(urls::add);

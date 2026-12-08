@@ -201,3 +201,44 @@ Authorization: Bearer {{admin}}
 ### 19d. A TikTok, Instagram or Facebook link's picture, fetched by the server (yt-dlp) right after a clip with that link was
 ### saved: the clip's "video.thumbnailUrl" is then this path with ?v=. 404 while there is none.
 GET {{base}}/videos/1/picture
+
+### 20. The review list (NEXT-TASKS N14, doc 39): one row per suggestion, newest first, with the link's picture (or null)
+### and how many waiting suggestions share the link. status: pending (default), accepted, rejected, expired.
+GET {{base}}/admin/submissions/list?status=pending
+Authorization: Bearer {{admin}}
+
+### 20b. One suggestion's review page: the suggestion (with "version"), its picture, and the clips we already have for its link.
+GET {{base}}/admin/submissions/1
+Authorization: Bearer {{admin}}
+
+### 20c. The user edits their suggestion while it waits: the whole suggestion, as when sending it. The answer has
+### "version": 2 and "editedAt". 404 for someone else's; 409 once reviewed or expired. The week does not restart.
+PUT {{base}}/me/submissions/1
+Authorization: Bearer {{user}}
+Content-Type: application/json
+
+{"url": "https://youtu.be/dQw4w9WgXcQ?t=60", "babId": 1, "reason": "A clearer reason", "startSec": 60, "endSec": 240}
+
+### 20d. Deciding on the version the admin saw: after the edit above, version 1 is refused (409, errors.version);
+### reload (20b) and decide again with version 2. Accept takes "version" the same way.
+POST {{base}}/admin/submissions/1/reject
+Authorization: Bearer {{admin}}
+Content-Type: application/json
+
+{"note": "Not about this topic", "version": 1}
+
+### 20e. Deleting abwab: a dry run says how many abwab and how many clips (those in no other bab) would go; then for real.
+### 404 for an unknown id, before anything is deleted. Suggestions keep the bab's name.
+POST {{base}}/admin/babs/delete
+Authorization: Bearer {{admin}}
+Content-Type: application/json
+
+{"ids": [1, 2], "dryRun": true}
+
+### 20f. Deleting several clips at once, from every bab: all or nothing (404 if one is unknown). An accepted suggestion's
+### clip can go: the suggestion stays accepted, with "clipId": null.
+POST {{base}}/admin/clips/delete
+Authorization: Bearer {{admin}}
+Content-Type: application/json
+
+{"ids": [3, 4]}

@@ -45,22 +45,35 @@ public class BabService {
         return get(id);
     }
 
+    /** What deleting abwab does (or would do, for a dry run): how many abwab, and how many clips go with them. */
+    public record DeleteResult(int babs, int clips) {
+    }
+
+    /** Deletes a bab: see {@link #delete(java.util.Collection, boolean)}. */
+    @Transactional
+    public DeleteResult delete(long id) {
+        return delete(List.of(id), false);
+    }
+
     /**
-     * Deletes a bab. Its clips are taken out of it and stay in their other abwab. Refused (409) when a
-     * clip is only in this bab: it would be left in no bab and disappear from the app, for users and
-     * admins alike. A bab that suggestions point to is refused by the database (409 too). Hide it instead.
+     * Deletes abwab, one or many (Adel, 8 Dec 2026, doc 39). Clips that are only in these abwab are deleted with them;
+     * clips also in another bab stay there. Suggestions sent for them keep the bab's name. An unknown id: 404, and
+     * nothing is deleted. {@code dryRun} deletes nothing and says what would go, for the confirm dialog.
      */
     @Transactional
-    public void delete(long id) {
-        get(id);
-        int orphans = clips.clipIdsOnlyInBab(id).size();
-        if (orphans > 0) {
-            throw DomainException.conflict(orphans + " clip(s) are only in this bab and would disappear from the app. "
-                    + "Add them to another bab or delete them first, or hide the bab instead.");
+    public DeleteResult delete(java.util.Collection<Long> ids, boolean dryRun) {
+        java.util.Set<Long> unique = new java.util.LinkedHashSet<>(ids);
+        if (unique.isEmpty()) {
+            throw DomainException.invalid("ids", "Choose at least one bab");
         }
-        if (babs.delete(id) == 0) {
-            throw DomainException.notFound("Bab " + id);
+        unique.forEach(this::get);  // 404 before anything changes
+        List<Long> clipsGoing = clips.clipIdsOnlyIn(List.copyOf(unique));
+        if (dryRun) {
+            return new DeleteResult(unique.size(), clipsGoing.size());
         }
+        clipsGoing.forEach(clips::delete);
+        unique.forEach(babs::delete);
+        return new DeleteResult(unique.size(), clipsGoing.size());
     }
 
     public List<RankedClip> clipsOf(long id) {

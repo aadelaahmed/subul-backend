@@ -72,6 +72,15 @@ class JdbcVideoRepository implements VideoRepository {
                 .query(MAPPER).single());
     }
 
+    public java.util.List<Video> findByKeys(java.util.Collection<String> keys) {
+        if (keys.isEmpty()) {
+            return java.util.List.of();
+        }
+        return jdbc.sql("SELECT * FROM videos WHERE platform || ':' || external_id IN (:keys)")
+                .param("keys", keys)
+                .query(MAPPER).list();
+    }
+
     /** Lets an admin fill in a title when there is no YouTube metadata (no API key, or other sites). */
     public void setTitleIfMissing(long id, String title) {
         Sql.write(() -> jdbc.sql("UPDATE videos SET title = :title WHERE id = :id AND title IS NULL")
