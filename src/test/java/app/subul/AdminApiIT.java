@@ -69,9 +69,15 @@ class AdminApiIT extends IntegrationTest {
         assertThat(delete("/api/v1/admin/babs/" + unused, admin).status()).isEqualTo(204);
         assertThat(delete("/api/v1/admin/babs/" + unused, admin).status()).isEqualTo(404);
 
+        // A bab suggestions were sent for can go too (doc 39): the suggestion keeps the bab's name.
         long withSuggestion = newBab(admin, true);
-        submit(newUser(), youtube(newVideoId()), withSuggestion);
-        assertThat(delete("/api/v1/admin/babs/" + withSuggestion, admin).status()).isEqualTo(409);
+        String user = newUser();
+        long suggestion = submit(user, youtube(newVideoId()), withSuggestion);
+        String name = (String) get("/api/v1/admin/babs/" + withSuggestion, admin).get("name");
+        assertThat(delete("/api/v1/admin/babs/" + withSuggestion, admin).status()).isEqualTo(204);
+        Map mine = find((List) get("/api/v1/me/submissions", user).get("items"), "id", (int) suggestion);
+        assertThat(mine).containsEntry("babName", name);
+        assertThat(mine.get("babId")).isNull();
     }
 
     @Test
@@ -356,20 +362,16 @@ class AdminApiIT extends IntegrationTest {
     }
 
     @Test
-    void aBabCannotBeDeletedWhileAClipIsOnlyInItOrSuggestionsPointToIt() {
+    void deletingABab_deletesTheClipsOnlyInIt(/* Adel, 8 Dec 2026: doc 39 */) {
         String admin = newAdmin();
         long withClip = newBab(admin, true);
-        newClip(admin, youtube(newVideoId()), 0, withClip);
-        long suggested = newBab(admin, true);
-        submit(newUser(), youtube(newVideoId()), suggested);
-        long empty = newBab(admin, false);
+        long onlyHere = newClip(admin, youtube(newVideoId()), 0, withClip);
+        long other = newBab(admin, true);
+        long shared = newClip(admin, youtube(newVideoId()), 0, withClip, other);
 
-        Res refusedClips = delete("/api/v1/admin/babs/" + withClip, admin);
-        assertThat(refusedClips.status()).isEqualTo(409);
-        assertThat((String) refusedClips.get("detail")).startsWith("1 clip(s) are only in this bab");
-        assertThat(delete("/api/v1/admin/babs/" + suggested, admin).status()).isEqualTo(409);
-        assertThat(delete("/api/v1/admin/babs/" + empty, admin).status()).isEqualTo(204);
-        assertThat(get("/api/v1/admin/babs/" + empty, admin).status()).isEqualTo(404);
-        assertThat(get("/api/v1/admin/babs/" + withClip, admin).status()).isEqualTo(200); // untouched
+        assertThat(delete("/api/v1/admin/babs/" + withClip, admin).status()).isEqualTo(204);
+        assertThat(get("/api/v1/admin/babs/" + withClip, admin).status()).isEqualTo(404);
+        assertThat(get("/api/v1/admin/clips/" + onlyHere, admin).status()).isEqualTo(404);
+        assertThat((List) get("/api/v1/admin/clips/" + shared, admin).get("babIds")).containsExactly((int) other);
     }
 }

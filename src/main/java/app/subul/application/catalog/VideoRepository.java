@@ -22,4 +22,7 @@ public interface VideoRepository {
 
     /** Lets an admin fill in a title when there is no metadata (no API key, or other sites). */
     void setTitleIfMissing(long id, String title);
+
+    /** The links with these keys ({@code platform:externalId}) that have a row. */
+    java.util.List<Video> findByKeys(java.util.Collection<String> keys);
 }

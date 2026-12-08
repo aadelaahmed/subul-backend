@@ -69,12 +69,13 @@ public class SubmissionService {
                                 String reason) {
     }
 
-    /** {@code reason} (why it fits the bab) is optional; blank is stored as none. */
-    public Submission submit(long userId, NewSubmission s) {
-        String reason = blankToNull(s.reason());
-        if (users.findById(userId).isEmpty()) {
-            throw DomainException.unauthenticated("Your account no longer exists; please sign in again");
-        }
+    /** A suggestion's fields after the checks: links and their keys, times, length, reason. */
+    private record Checked(String url, String videoKey, String audioUrl, String audioKey, long babId, Integer start,
+                           Integer end, String length, String reason) {
+    }
+
+    /** The same checks for a new suggestion and an edited one (400 on the field at fault). Creates nothing. */
+    private Checked check(NewSubmission s) {
         String url = blankToNull(s.url());
         String audioUrl = blankToNull(s.audioUrl());
         if (url == null && audioUrl == null) {
@@ -85,12 +86,6 @@ public class SubmissionService {
         babs.findById(s.babId())
                 .filter(Bab::published)
                 .orElseThrow(() -> DomainException.invalid("babId", "Unknown bab " + s.babId()));
-
-        OffsetDateTime now = now();
-        if (submissions.countByUserSince(userId, now.minusDays(1)) >= config.maxPerDay()) {
-            throw DomainException.limitReached(
-                    "You can send up to " + config.maxPerDay() + " suggestions a day. Thank you, please try tomorrow.");
-        }
         // If the person pasted a link with &t=..., use it as the start unless they gave one (video link first).
         Integer start = s.startSec() != null ? s.startSec()
                 : videoRef != null && videoRef.startSec() != null ? videoRef.startSec()
@@ -106,9 +101,42 @@ public class SubmissionService {
         // YouTube. Null otherwise: while reviewing, the admin opens the link, sets the end time, and the
         // length is computed from it (or the admin picks it).
         String length = lengths.compute(null, start == null ? 0 : start, end, url, audioUrl);
-        long id = submissions.insert(userId, url, videoRef == null ? null : videoRef.key(), audioUrl,
-                audioRef == null ? null : audioRef.key(), s.babId(), start, end, length, reason,
-                now.plus(config.reviewWindow()));
+        return new Checked(url, videoRef == null ? null : videoRef.key(), audioUrl,
+                audioRef == null ? null : audioRef.key(), s.babId(), start, end, length, blankToNull(s.reason()));
+    }
+
+    /** {@code reason} (why it fits the bab) is optional; blank is stored as none. */
+    public Submission submit(long userId, NewSubmission s) {
+        if (users.findById(userId).isEmpty()) {
+            throw DomainException.unauthenticated("Your account no longer exists; please sign in again");
+        }
+        Checked c = check(s);
+        OffsetDateTime now = now();
+        if (submissions.countByUserSince(userId, now.minusDays(1)) >= config.maxPerDay()) {
+            throw DomainException.limitReached(
+                    "You can send up to " + config.maxPerDay() + " suggestions a day. Thank you, please try tomorrow.");
+        }
+        long id = submissions.insert(userId, c.url(), c.videoKey(), c.audioUrl(), c.audioKey(), c.babId(), c.start(),
+                c.end(), c.length(), c.reason(), now.plus(config.reviewWindow()));
+        return submissions.findById(id).orElseThrow();
+    }
+
+    /**
+     * The user changes a suggestion still waiting for review (doc 39): everything they sent can change, the same
+     * checks apply, the daily limit does not, and the review window keeps its end. Its version goes up, so an admin
+     * who opened the old one is stopped and shown the changes. Someone else's suggestion: 404; a decided or expired one: 409.
+     */
+    @Transactional
+    public Submission edit(long userId, long id, NewSubmission s) {
+        Submission current = submissions.findByIdForUpdate(id)
+                .filter(r -> r.userId() == userId)
+                .orElseThrow(() -> DomainException.notFound("Suggestion " + id));
+        if (!Submission.PENDING.equals(current.status()) || !current.expiresAt().isAfter(now())) {
+            throw DomainException.conflict("This suggestion was already reviewed (or expired): it can't be changed");
+        }
+        Checked c = check(s);
+        submissions.update(id, c.url(), c.videoKey(), c.audioUrl(), c.audioKey(), c.babId(), c.start(), c.end(),
+                c.length(), c.reason(), now());
         return submissions.findById(id).orElseThrow();
     }
 
@@ -170,6 +198,45 @@ public class SubmissionService {
     }
 
     /**
+     * One suggestion in the review list (doc 39): its picture (the link's, as clips show it; null: Subul's own) and
+     * how many suggestions in the list share its link (1: only this one).
+     */
+    public record ReviewRow(Submission submission, String picture, int sameLinkCount) {
+    }
+
+    /** One suggestion opened for review: as in the list, with the clips we already have from its links. */
+    public record ReviewItem(Submission submission, String picture, int sameLinkCount, List<ExistingClip> existingClips) {
+    }
+
+    /** Every suggestion in one status, newest first, one row each (Adel, 8 Dec 2026). */
+    public List<ReviewRow> reviewList(String status) {
+        if (!STATUSES.contains(status)) {
+            throw DomainException.invalid("status", "status must be one of " + STATUSES);
+        }
+        List<Submission> rows = submissions.listByStatus(status, now(), 500);
+        Map<String, Long> sameLink = rows.stream().collect(Collectors.groupingBy(Submission::groupKey, Collectors.counting()));
+        Map<String, String> pictures = videos.picturesByKey(rows.stream().flatMap(r -> r.keys().stream()).collect(Collectors.toSet()));
+        return rows.stream()
+                .map(r -> new ReviewRow(r, pictureOf(r, pictures), sameLink.get(r.groupKey()).intValue()))
+                .toList();
+    }
+
+    /** One suggestion to review, in any status. 404 when it does not exist. */
+    public ReviewItem reviewItem(long id) {
+        Submission s = submissions.findById(id).orElseThrow(() -> DomainException.notFound("Suggestion " + id));
+        int sameLink = submissions.countSameLink(s.groupKey(), s.status(), now());
+        Map<Long, ExistingClip> existing = new LinkedHashMap<>();
+        submissions.existingClipsFor(s.keys()).forEach(c -> existing.putIfAbsent(c.clipId(), c));
+        return new ReviewItem(s, pictureOf(s, videos.picturesByKey(s.keys())), Math.max(sameLink, 1),
+                List.copyOf(existing.values()));
+    }
+
+    private static String pictureOf(Submission s, Map<String, String> pictures) {
+        String video = s.videoKey() == null ? null : pictures.get(s.videoKey());
+        return video != null ? video : (s.audioKey() == null ? null : pictures.get(s.audioKey()));
+    }
+
+    /**
      * How the admin accepts a suggestion: either create a new clip from it, or attach it to a clip
      * we already have ({@code existingClipId}). Omitted times and abwab fall back to what the user sent.
      * length: the admin's pick; omitted, it is computed from the final times (required when it can't be).
@@ -194,7 +261,20 @@ public class SubmissionService {
 
     @Transactional
     public Submission accept(long id, long adminId, Acceptance a) {
-        Submission s = lockPending(id);
+        return accept(id, adminId, a, null);
+    }
+
+    /**
+     * {@code version}: the suggestion's version the admin decided on (doc 39); a newer one (the user edited it since)
+     * refuses the decision with 409 and {@code errors.version}, so the admin looks at the changes first. Null skips
+     * the check (older apps).
+     */
+    @Transactional
+    public Submission accept(long id, long adminId, Acceptance a, Integer version) {
+        Submission s = lockPending(id, version);
+        if ((a.babIds() == null || a.babIds().isEmpty()) && s.babId() == null) {
+            throw DomainException.invalid("babIds", "The bab this was suggested for was deleted: choose one");
+        }
         List<Long> babIds = a.babIds() == null || a.babIds().isEmpty() ? List.of(s.babId()) : a.babIds();
         String url = a.url() == null ? s.url() : blankToNull(a.url());
         String audioUrl = a.audioUrl() == null ? s.audioUrl() : blankToNull(a.audioUrl());
@@ -250,7 +330,13 @@ public class SubmissionService {
 
     @Transactional
     public Submission reject(long id, long adminId, String note) {
-        lockPending(id);
+        return reject(id, adminId, note, null);
+    }
+
+    /** {@code version}: as for {@link #accept(long, long, Acceptance, Integer)}. */
+    @Transactional
+    public Submission reject(long id, long adminId, String note, Integer version) {
+        lockPending(id, version);
         submissions.markRejected(id, adminId, blankToNull(note), now());
         return submissions.findById(id).orElseThrow();
     }
@@ -260,9 +346,14 @@ public class SubmissionService {
         return submissions.expireDue(now());
     }
 
-    private Submission lockPending(long id) {
+    private Submission lockPending(long id, Integer version) {
         Submission s = submissions.findByIdForUpdate(id)
                 .orElseThrow(() -> DomainException.notFound("Suggestion " + id));
+        if (version != null && Submission.PENDING.equals(s.status()) && version != s.version()) {
+            throw new DomainException(DomainException.Reason.CONFLICT,
+                    "The user changed this suggestion after you opened it: look at the changes and decide again",
+                    Map.of("version", "Now version " + s.version() + ", you decided on version " + version));
+        }
         if (!Submission.PENDING.equals(s.status())) {
             throw DomainException.conflict("This suggestion is already " + s.status());
         }

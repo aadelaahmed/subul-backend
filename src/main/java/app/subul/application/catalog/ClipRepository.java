@@ -63,5 +63,8 @@ public interface ClipRepository {
     /** Clips that are in this bab and no other: deleting the bab would leave them in none. */
     List<Long> clipIdsOnlyInBab(long babId);
 
+    /** Clips in at least one of these abwab and in no other bab: they go when these abwab are deleted. */
+    List<Long> clipIdsOnlyIn(java.util.Collection<Long> babIds);
+
     void setSortOrder(long clipId, long babId, int sortOrder);
 }

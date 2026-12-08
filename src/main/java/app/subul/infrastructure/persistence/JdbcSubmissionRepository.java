@@ -24,29 +24,30 @@ class JdbcSubmissionRepository implements SubmissionRepository {
     }
 
     private static final String SELECT = """
-            SELECT s.*, u.display_name AS user_name, u.email AS user_email, b.name AS bab_name
+            SELECT s.*, u.display_name AS user_name, u.email AS user_email, COALESCE(b.name, s.bab_name) AS current_bab_name
             FROM submissions s
             JOIN users u ON u.id = s.user_id
-            JOIN babs b ON b.id = s.bab_id
+            LEFT JOIN babs b ON b.id = s.bab_id
             """;
 
     private static final RowMapper<Submission> MAPPER = (rs, n) -> new Submission(
             rs.getLong("id"), rs.getLong("user_id"),
             DisplayNames.of(rs.getString("user_name"), rs.getString("user_email")), rs.getString("url"),
             rs.getString("video_key"), rs.getString("audio_url"), rs.getString("audio_key"),
-            rs.getLong("bab_id"), rs.getString("bab_name"),
+            Sql.nullableLong(rs, "bab_id"), rs.getString("current_bab_name"),
             Sql.nullableInt(rs, "start_sec"), Sql.nullableInt(rs, "end_sec"), rs.getString("length"),
             rs.getString("reason"),
             rs.getString("status"), Sql.timestamp(rs, "created_at"), Sql.timestamp(rs, "expires_at"),
             Sql.nullableLong(rs, "reviewed_by"), Sql.timestamp(rs, "reviewed_at"), rs.getString("review_note"),
-            Sql.nullableLong(rs, "clip_id"));
+            Sql.nullableLong(rs, "clip_id"), rs.getInt("version"), Sql.timestamp(rs, "edited_at"));
 
     public long insert(long userId, String url, String videoKey, String audioUrl, String audioKey, long babId,
                        Integer startSec, Integer endSec, String length, String reason, OffsetDateTime expiresAt) {
         return Sql.write(() -> jdbc.sql("""
-                        INSERT INTO submissions (user_id, url, video_key, audio_url, audio_key, bab_id, start_sec,
+                        INSERT INTO submissions (user_id, url, video_key, audio_url, audio_key, bab_id, bab_name, start_sec,
                                                  end_sec, length, reason, expires_at)
-                        VALUES (:userId, :url, :videoKey, :audioUrl, :audioKey, :babId, :startSec, :endSec, :length,
+                        VALUES (:userId, :url, :videoKey, :audioUrl, :audioKey, :babId,
+                                (SELECT name FROM babs WHERE id = :babId), :startSec, :endSec, :length,
                                 :reason, :expiresAt)
                         RETURNING id
                         """)
@@ -112,6 +113,55 @@ class JdbcSubmissionRepository implements SubmissionRepository {
                 .param("now", now)
                 .param("limit", limit)
                 .query(MAPPER).list();
+    }
+
+    public List<Submission> listByStatus(String status, OffsetDateTime now, int limit) {
+        return jdbc.sql(SELECT + """
+                        WHERE s.status = :status
+                          AND (s.status <> 'pending' OR s.expires_at > :now)
+                        ORDER BY s.created_at DESC, s.id DESC
+                        LIMIT :limit
+                        """)
+                .param("status", status)
+                .param("now", now)
+                .param("limit", limit)
+                .query(MAPPER).list();
+    }
+
+    public int countSameLink(String groupKey, String status, OffsetDateTime now) {
+        return jdbc.sql("""
+                        SELECT COUNT(*) FROM submissions
+                        WHERE COALESCE(video_key, audio_key) = :key AND status = :status
+                          AND (status <> 'pending' OR expires_at > :now)
+                        """)
+                .param("key", groupKey)
+                .param("status", status)
+                .param("now", now)
+                .query(Integer.class).single();
+    }
+
+    public void update(long id, String url, String videoKey, String audioUrl, String audioKey, long babId,
+                       Integer startSec, Integer endSec, String length, String reason, OffsetDateTime now) {
+        Sql.write(() -> jdbc.sql("""
+                        UPDATE submissions
+                        SET url = :url, video_key = :videoKey, audio_url = :audioUrl, audio_key = :audioKey,
+                            bab_id = :babId, bab_name = (SELECT name FROM babs WHERE id = :babId),
+                            start_sec = :startSec, end_sec = :endSec, length = :length, reason = :reason,
+                            version = version + 1, edited_at = :now
+                        WHERE id = :id AND status = 'pending'
+                        """)
+                .param("id", id)
+                .param("url", url, java.sql.Types.VARCHAR)
+                .param("videoKey", videoKey, java.sql.Types.VARCHAR)
+                .param("audioUrl", audioUrl, java.sql.Types.VARCHAR)
+                .param("audioKey", audioKey, java.sql.Types.VARCHAR)
+                .param("babId", babId)
+                .param("startSec", startSec, java.sql.Types.INTEGER)
+                .param("endSec", endSec, java.sql.Types.INTEGER)
+                .param("length", length, java.sql.Types.VARCHAR)
+                .param("reason", reason, java.sql.Types.VARCHAR)
+                .param("now", now)
+                .update());
     }
 
     /** Clips that already have one of these links (video or audio), so the admin can attach a suggestion to one. */
