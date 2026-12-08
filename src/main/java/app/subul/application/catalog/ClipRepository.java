@@ -2,6 +2,7 @@ package app.subul.application.catalog;
 
 import java.util.Collection;
 import java.util.List;
+import java.util.Map;
 import java.util.Optional;
 
 import app.subul.application.shared.Cursor;
@@ -25,6 +26,12 @@ public interface ClipRepository {
     Optional<RankedClip> findById(long id);
 
     List<Long> babIdsOf(long clipId);
+
+    /** Every clip, published or not, newest first: what the admin's search looks through. */
+    List<RankedClip> all();
+
+    /** Each clip's abwab (clip id -> bab ids), for every clip that is in one. */
+    Map<Long, List<Long>> babIdsByClip();
 
     /** {@code videoId} and {@code audioId}: the clip's links in {@code videos}; null for none, never both. */
     long insert(Long videoId, Long audioId, int startSec, Integer endSec, String title, String summary, String length,

@@ -2,7 +2,9 @@ package app.subul.infrastructure.persistence;
 
 import java.util.ArrayList;
 import java.util.Collection;
+import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Map;
 import java.util.Optional;
 
 import org.springframework.jdbc.core.RowMapper;
@@ -159,6 +161,19 @@ class JdbcClipRepository implements ClipRepository {
         return jdbc.sql("SELECT bab_id FROM clip_babs WHERE clip_id = :clipId ORDER BY bab_id")
                 .param("clipId", clipId)
                 .query(Long.class).list();
+    }
+
+    public List<RankedClip> all() {
+        return jdbc.sql(SELECT.formatted("c.id") + " ORDER BY c.id DESC").query(MAPPER).list();
+    }
+
+    public Map<Long, List<Long>> babIdsByClip() {
+        Map<Long, List<Long>> out = new LinkedHashMap<>();
+        jdbc.sql("SELECT clip_id, bab_id FROM clip_babs ORDER BY clip_id, bab_id")
+                .query((java.sql.ResultSet rs) -> {
+                    out.computeIfAbsent(rs.getLong("clip_id"), k -> new ArrayList<>()).add(rs.getLong("bab_id"));
+                });
+        return out;
     }
 
     public long insert(Long videoId, Long audioId, int startSec, Integer endSec, String title, String summary,
