@@ -25,7 +25,8 @@ class JdbcVideoRepository implements VideoRepository {
     private static final RowMapper<Video> MAPPER = (rs, n) -> new Video(
             rs.getLong("id"), rs.getString("platform"), rs.getString("external_id"), rs.getString("url"),
             rs.getString("title"), rs.getString("channel_title"), Sql.nullableInt(rs, "duration_sec"),
-            Thumbnails.forVideo(rs.getString("platform"), rs.getString("external_id"), rs.getString("thumbnail_url")),
+            Thumbnails.forVideo(rs.getString("platform"), rs.getString("external_id"), rs.getString("thumbnail_url"),
+                    rs.getLong("id"), Sql.timestamp(rs, "picture_at")),
             Sql.nullableLong(rs, "source_id"), Sql.timestamp(rs, "fetched_at"));
 
     public Optional<Video> findById(long id) {

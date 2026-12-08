@@ -25,12 +25,15 @@ public class ClipService {
     private final BabRepository babs;
     private final VideoService videos;
     private final ClipLengths lengths;
+    private final LinkPictureRequests linkPictures;
 
-    public ClipService(ClipRepository clips, BabRepository babs, VideoService videos, ClipLengths lengths) {
+    public ClipService(ClipRepository clips, BabRepository babs, VideoService videos, ClipLengths lengths,
+                       LinkPictureRequests linkPictures) {
         this.clips = clips;
         this.babs = babs;
         this.videos = videos;
         this.lengths = lengths;
+        this.linkPictures = linkPictures;
     }
 
     /**
@@ -115,7 +118,20 @@ public class ClipService {
         for (long babId : babIds) {
             clips.appendToBab(id, babId);
         }
+        askForPictures(links);
         return get(id);
+    }
+
+    /**
+     * A TikTok, Instagram or Facebook link without a picture: ask for it (doc 38). It is fetched once this
+     * transaction is saved, so the clip is there to be found.
+     */
+    private void askForPictures(Links links) {
+        for (Video v : new Video[] {links.video(), links.audio()}) {
+            if (v != null && v.thumbnailUrl() == null && LinkPictureService.wantsUrl(v.url())) {
+                linkPictures.wanted(v.id());
+            }
+        }
     }
 
     /** Edits a clip and keeps its links. */
@@ -150,6 +166,7 @@ public class ClipService {
         for (long babId : babIds) {
             clips.appendToBab(id, babId);  // no-op for abwab it is already in, so their order is kept
         }
+        askForPictures(links);
         return get(id);
     }
 
@@ -171,6 +188,7 @@ public class ClipService {
         Video audio = current.audio() != null ? current.audio() : offered.audio();
         if (video != current.video() || audio != current.audio()) {
             clips.setLinks(id, video == null ? null : video.id(), audio == null ? null : audio.id());
+            askForPictures(new Links(video, audio));
         }
     }
 

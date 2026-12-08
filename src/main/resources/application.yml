@@ -118,6 +118,13 @@ app:
     # Look up the title and picture of SoundCloud and Spotify links (free, no key) when they are first added, so an
     # audio-only clip shows its artwork. false: never call those sites.
     enabled: ${SUBUL_OEMBED_ENABLED:true}
+  link-pictures:
+    # TikTok, Instagram and Facebook links get their picture with yt-dlp, once, when a clip first uses them (doc 38):
+    # their previews give none since 2025-2026. The server keeps a small copy. false: never run yt-dlp; those clips show
+    # Subul's picture until an admin gives them one.
+    enabled: ${SUBUL_LINK_PICTURES_ENABLED:true}
+    # The yt-dlp program: its name on the PATH or a full path. The Docker image has /usr/local/bin/yt-dlp.
+    yt-dlp: ${SUBUL_YT_DLP:yt-dlp}
   youtube:
     # YouTube Data API v3 key. Optional in dev: without it, resolving a link only parses the id.
     api-key: ${YOUTUBE_API_KEY:}

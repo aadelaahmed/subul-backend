@@ -1,5 +1,6 @@
 package app.subul.infrastructure.persistence;
 
+import java.time.OffsetDateTime;
 import java.util.ArrayList;
 import java.util.Collection;
 import java.util.LinkedHashMap;
@@ -31,21 +32,25 @@ class JdbcClipRepository implements ClipRepository {
 
     /**
      * {@code m} is the clip's main link (its video link, else its audio link): its picture, title and source are the
-     * clip's. {@code a} is the audio link, when there is one.
+     * clip's. {@code a} is the audio link, when there is one. {@code p} is the clip's own picture (only its date: the
+     * image itself is read by {@link JdbcClipPictureRepository} when a phone asks for it).
      */
     private static final String SELECT = """
             SELECT c.id, c.title, c.summary, c.start_sec, c.end_sec, c.is_published, c.length, c.length_manual, c.use_video_picture,
                    c.video_id AS clip_video_id, c.audio_id AS clip_audio_id,
                    m.id AS main_id, m.platform, m.external_id, m.url AS main_url, m.title AS main_title,
-                   m.channel_title, m.duration_sec, m.thumbnail_url,
+                   m.channel_title, m.duration_sec, m.thumbnail_url, m.picture_at AS main_picture_at,
                    a.platform AS audio_platform, a.external_id AS audio_external_id, a.url AS audio_url,
                    a.duration_sec AS audio_duration_sec, a.thumbnail_url AS audio_thumbnail_url,
+                   a.picture_at AS audio_picture_at,
                    s.id AS source_id, s.name AS source_name,
+                   p.updated_at AS picture_at,
                    %s AS sort_key
             FROM clips c
             JOIN videos m ON m.id = COALESCE(c.video_id, c.audio_id)
             LEFT JOIN videos a ON a.id = c.audio_id
             LEFT JOIN sources s ON s.id = m.source_id
+            LEFT JOIN clip_pictures p ON p.clip_id = c.id
             """;
 
     private static final RowMapper<RankedClip> MAPPER = (rs, n) -> {
@@ -65,19 +70,22 @@ class JdbcClipRepository implements ClipRepository {
         }
         ClipView.Link main = links.get(0);
         // The main link's picture and length, else the audio link's (e.g. a Facebook video beside YouTube Music).
-        String thumbnail = Thumbnails.forVideo(platform, externalId, rs.getString("thumbnail_url"));
+        String thumbnail = Thumbnails.forVideo(platform, externalId, rs.getString("thumbnail_url"),
+                rs.getLong("main_id"), Sql.timestamp(rs, "main_picture_at"));
         Integer duration = Sql.nullableInt(rs, "duration_sec");
         if (videoId != null && audioId != null) {
             if (thumbnail == null) {
                 thumbnail = Thumbnails.forVideo(rs.getString("audio_platform"), rs.getString("audio_external_id"),
-                        rs.getString("audio_thumbnail_url"));
+                        rs.getString("audio_thumbnail_url"), audioId, Sql.timestamp(rs, "audio_picture_at"));
             }
             if (duration == null) {
                 duration = Sql.nullableInt(rs, "audio_duration_sec");
             }
         }
+        long id = rs.getLong("id");
+        OffsetDateTime pictureAt = Sql.timestamp(rs, "picture_at");
         ClipView view = new ClipView(
-                rs.getLong("id"),
+                id,
                 rs.getString("title"),
                 rs.getString("summary"),
                 start,
@@ -89,7 +97,8 @@ class JdbcClipRepository implements ClipRepository {
                         rs.getString("channel_title"), duration, thumbnail),
                 sourceId == null ? null : new ClipView.SourceInfo(sourceId, rs.getString("source_name")),
                 List.copyOf(links),
-                rs.getBoolean("use_video_picture"));
+                rs.getBoolean("use_video_picture"),
+                pictureAt == null ? null : ClipView.picturePath(id, pictureAt.toInstant().toEpochMilli()));
         return new RankedClip(view, rs.getLong("sort_key"), rs.getBoolean("is_published"), rs.getBoolean("length_manual"),
                 videoId, audioId);
     };
