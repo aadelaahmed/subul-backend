@@ -117,6 +117,7 @@ For each accepted row:
 ## 5. Admin (admin account; phone, then tablet or the web build on the laptop)
 
 - [ ] حسابي › **لوحة التحكم**: totals, abwab with منشور/مخفي. Largest font: totals scroll with the list.
+- [ ] **ابحث في الأبواب والمقاطع** (top of the dashboard): type «الصبر» → the bab and its clips, hidden ones marked «مخفي»; «الاستقامه» finds «الاستقامة» (hamza and ة/ه don't matter); paste a clip's YouTube link (youtu.be form) → that clip; one letter → only the hint. A bab opens the admin bab, a clip its editor; back → the results again.
 - [ ] **باب جديد**: a bad address is refused under the field; save → listed.
 - [ ] Open a bab → **أضف مقطعًا** → paste a YouTube link → **جلب** shows title and length; times from the link; save.
 - [ ] Drag clips into a new order (long-press on the phone); the user side shows the same order.

@@ -171,3 +171,14 @@ Content-Type: application/json
 ### 17. The clip as the app gets it: "links" has one entry per link, video first, each with its site (the app names it in the line under the buttons),
 ### the plain url, the openUrl at the start, and opensAtStart.
 GET {{base}}/clips/1
+
+### 18. The admin's search (NEXT-TASKS N8): abwab and clips whose words match q, hidden ones too ("published": false).
+### Tashkeel and letter forms are ignored (الاستقامه finds «الإستقامة»), a pasted link finds its clip by the video's id,
+### digits alone find a clip by id. At most "limit" (1-50, default 20) of each kind; "abwabTotal" / "clipsTotal" count all.
+### Each clip comes with the abwab it is in. A blank q is a 400 on "q"; users get 403.
+GET {{base}}/admin/search?q=الصبر&limit=20
+Authorization: Bearer {{admin}}
+
+### 18b. A pasted link (any form of it) finds its clip.
+GET {{base}}/admin/search?q=https://youtu.be/dQw4w9WgXcQ?t=75
+Authorization: Bearer {{admin}}
