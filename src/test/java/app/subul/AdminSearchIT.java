@@ -89,6 +89,23 @@ class AdminSearchIT extends IntegrationTest {
     }
 
     @Test
+    void similarTitles_findTheClipALinkMayBelongTo_adminOnly() {
+        String admin = newAdmin();
+        String tag = unique("s");
+        long babId = bab(admin, "باب " + tag, null, true);
+        long clipId = clip(admin, newVideoId(), "محاسبة النفس قبل النوم " + tag, null, true, babId);
+        // As typed: the test client encodes the URL itself (see q()).
+        String url = "/api/v1/admin/search/similar?title=محاسبه النفس قبل النوم " + tag + " - بودكاست";
+
+        Res found = get(url, admin);
+        assertThat(found.status()).as(found.toString()).isEqualTo(200);
+        assertThat(found.list()).extracting(h -> ((Number) ((Map) ((Map) h).get("clip")).get("id")).longValue())
+                .contains(clipId);
+        assertThat(get(url, newUser()).status()).isEqualTo(403);
+        assertThat(get("/api/v1/admin/search/similar?title=x", admin).list()).isEmpty();
+    }
+
+    @Test
     void returnsAtMostLimitOfEach_withTheTotals_titleMatchesFirst() {
         String admin = newAdmin();
         String tag = unique("l");

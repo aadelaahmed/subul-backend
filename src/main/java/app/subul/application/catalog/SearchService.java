@@ -2,8 +2,10 @@ package app.subul.application.catalog;
 
 import java.util.ArrayList;
 import java.util.Comparator;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 import java.util.function.Function;
 import java.util.stream.Collectors;
 
@@ -75,14 +77,68 @@ public class SearchService {
         }
         // A match in the title first, then the others; newest first in each (all() is newest first, sort is stable).
         found.sort(Comparator.comparing((RankedClip rc) -> !SearchText.matches(words, rc.clip().title())));
-        List<ClipHit> hits = found.stream().limit(limit).map(rc -> new ClipHit(rc.clip(), rc.published(),
-                babIdsByClip.getOrDefault(rc.clip().id(), List.of()).stream()
-                        .map(babById::get)
-                        .filter(b -> b != null)
-                        .map(b -> new BabRef(b.id(), b.name(), b.published()))
-                        .toList()))
-                .toList();
+        List<ClipHit> hits = found.stream().limit(limit).map(rc -> hit(rc, babIdsByClip, babById)).toList();
         return new Result(query.strip(), foundBabs.stream().limit(limit).toList(), foundBabs.size(), hits, found.size());
+    }
+
+    /** Words this short, or these, say nothing about which clip it is. Written as {@link SearchText} compares them. */
+    private static final Set<String> COMMON = Set.of("من", "في", "علي", "عن", "الي", "ان", "او", "مع", "هذا", "هذه", "ذلك",
+            "التي", "الذي", "ما", "لا", "يا", "و", "the", "a", "an", "of", "and", "to", "in", "on", "for", "with");
+
+    /**
+     * Clips that may be the same episode as a link titled {@code title} (doc 41): a suggestion's SoundCloud link for a
+     * clip we have from YouTube shares no link with it, but its title usually shares most words with the clip's title
+     * or its video's title. A clip counts when at least two words are shared and they are 60% of the shorter title's
+     * words; best first, at most {@code limit}. Spelling differences are ignored as in the search; punctuation too.
+     */
+    @Transactional(readOnly = true)
+    public List<ClipHit> similar(String title, int limit) {
+        Set<String> ours = keyWords(title);
+        if (ours.size() < 2) {
+            return List.of();
+        }
+        record Scored(RankedClip clip, double score) {
+        }
+        List<Scored> scored = new ArrayList<>();
+        for (RankedClip rc : clips.all()) {
+            double best = Math.max(overlap(ours, keyWords(rc.clip().title())),
+                    rc.clip().video() == null ? 0 : overlap(ours, keyWords(rc.clip().video().title())));
+            if (best > 0) {
+                scored.add(new Scored(rc, best));
+            }
+        }
+        scored.sort(Comparator.comparingDouble(Scored::score).reversed());
+        Map<Long, Bab> babById = babs.findAll().stream().collect(Collectors.toMap(Bab::id, Function.identity()));
+        Map<Long, List<Long>> babIdsByClip = clips.babIdsByClip();
+        return scored.stream().limit(limit).map(s -> hit(s.clip(), babIdsByClip, babById)).toList();
+    }
+
+    /** The share of the shorter title's words found in the other; 0 under two shared words or under 60%. */
+    static double overlap(Set<String> a, Set<String> b) {
+        if (a.isEmpty() || b.isEmpty()) {
+            return 0;
+        }
+        long shared = a.stream().filter(b::contains).count();
+        double share = (double) shared / Math.min(a.size(), b.size());
+        return shared >= 2 && share >= 0.6 ? share : 0;
+    }
+
+    static Set<String> keyWords(String text) {
+        Set<String> words = new HashSet<>();
+        for (String w : SearchText.normalize(text).replaceAll("[^\\p{L}\\p{N}]+", " ").split(" ")) {
+            if (!w.isBlank() && !COMMON.contains(w)) {
+                words.add(w);
+            }
+        }
+        return words;
+    }
+
+    private static ClipHit hit(RankedClip rc, Map<Long, List<Long>> babIdsByClip, Map<Long, Bab> babById) {
+        return new ClipHit(rc.clip(), rc.published(), babIdsByClip.getOrDefault(rc.clip().id(), List.of()).stream()
+                .map(babById::get)
+                .filter(b -> b != null)
+                .map(b -> new BabRef(b.id(), b.name(), b.published()))
+                .toList());
     }
 
     /**

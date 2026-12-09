@@ -20,8 +20,10 @@ import app.subul.domain.catalog.VideoMetadata;
 
 /**
  * Reads a link's title, author and picture from the site's public oEmbed endpoint. Free and keyless on SoundCloud
- * ({@code soundcloud.com/oembed}) and Spotify ({@code open.spotify.com/oembed}); other sites either need an account
- * (Facebook, Instagram) or are not asked. oEmbed gives no length, so these links never fill {@code duration_sec}.
+ * ({@code soundcloud.com/oembed}), Spotify ({@code open.spotify.com/oembed}) and YouTube ({@code youtube.com/oembed},
+ * asked only when the YouTube Data API gave nothing, e.g. no {@code YOUTUBE_API_KEY}: doc 41); other sites either need
+ * an account (Facebook, Instagram) or are not asked (TikTok's gives no title: yt-dlp reads those). oEmbed gives no
+ * length, so these links never fill {@code duration_sec}.
  * <p>
  * A lookup is a nice-to-have: it is asked once, when the link is first added, with short timeouts, and any failure
  * just leaves the link without a picture (the app then shows Subul's default picture).
@@ -33,6 +35,7 @@ public class OEmbedClient implements LinkPreviewClient {
 
     static final String SOUNDCLOUD = "https://soundcloud.com/oembed";
     static final String SPOTIFY = "https://open.spotify.com/oembed";
+    static final String YOUTUBE = "https://www.youtube.com/oembed";
 
     private final OEmbedProperties config;
     private final RestClient http;
@@ -94,6 +97,9 @@ public class OEmbedClient implements LinkPreviewClient {
         }
         if (host.equals("open.spotify.com") || host.equals("spotify.link")) {
             return SPOTIFY;
+        }
+        if (host.equals("youtube.com") || host.endsWith(".youtube.com") || host.equals("youtu.be")) {
+            return YOUTUBE;
         }
         return null;
     }

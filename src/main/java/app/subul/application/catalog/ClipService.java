@@ -14,6 +14,7 @@ import app.subul.domain.DomainException;
 import app.subul.domain.catalog.ClipLength;
 import app.subul.domain.catalog.ClipLengths;
 import app.subul.domain.catalog.ClipView;
+import app.subul.domain.catalog.Playlists;
 import app.subul.domain.catalog.RankedClip;
 import app.subul.domain.catalog.Video;
 
@@ -43,6 +44,11 @@ public class ClipService {
      */
     public record ClipFields(int startSec, Integer endSec, String title, String summary, String length,
                              boolean published, List<Long> babIds, Boolean useVideoPicture) {
+
+        /** A playlist has no start or end time (N17): whatever was sent, it is kept from the start. */
+        public ClipFields withoutTimes() {
+            return new ClipFields(0, null, title, summary, length, published, babIds, useVideoPicture);
+        }
 
         /** Fields that leave the picture switch as it is. */
         public ClipFields(int startSec, Integer endSec, String title, String summary, String length,
@@ -102,6 +108,7 @@ public class ClipService {
      */
     @Transactional
     public AdminClip create(Links links, ClipFields f, Long createdBy, String... sentUrls) {
+        f = playlistTimes(links, f);
         Set<Long> babIds = validate(links, f);
         String picked = ClipLength.parse(f.length(), "length");
         String computed = compute(links, f, sentUrls);
@@ -144,6 +151,7 @@ public class ClipService {
     @Transactional
     public AdminClip update(long id, Links links, ClipFields f) {
         RankedClip existing = clips.findById(id).orElseThrow(() -> DomainException.notFound("Clip " + id));
+        f = playlistTimes(links, f);
         Set<Long> babIds = validate(links, f);
         String picked = ClipLength.parse(f.length(), "length");
         String current = existing.clip().length();
@@ -251,6 +259,11 @@ public class ClipService {
         }
         unique.forEach(clips::delete);
         return unique.size();
+    }
+
+    /** A clip whose main link is a whole playlist keeps no times (N17). */
+    private static ClipFields playlistTimes(Links links, ClipFields f) {
+        return links.main() != null && Playlists.isPlaylist(links.main().url()) ? f.withoutTimes() : f;
     }
 
     private String compute(Links links, ClipFields f, String... sentUrls) {

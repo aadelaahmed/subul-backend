@@ -9,7 +9,7 @@ import java.util.regex.Pattern;
  * length) minus the start: under {@code shortUnderMinutes} is short, up to {@code longOverMinutes} (included)
  * is medium, longer is long ({@link LengthBands}). Null when the span can't be known: no end time
  * and a site that does not tell us the video's length (Facebook, SoundCloud, Spotify...). The admin then
- * picks it while reviewing. Migrations V3 and V4 use the same rule in SQL.
+ * picks it while reviewing. Migrations V3 and V4 use the same rule in SQL. A playlist ({@link Playlists}) is long.
  */
 public class ClipLengths {
 
@@ -30,6 +30,9 @@ public class ClipLengths {
      * @param urls        the links to look at for a short-form address (the one a person sent and the clean one)
      */
     public String compute(Integer durationSec, int startSec, Integer endSec, String... urls) {
+        if (Playlists.mainIsPlaylist(urls)) {
+            return ClipLength.LONG;  // a whole playlist: no times, and many episodes (N17)
+        }
         for (String url : urls) {
             if (url != null && SHORT_FORM.matcher(url).find()) {
                 return ClipLength.SHORT;

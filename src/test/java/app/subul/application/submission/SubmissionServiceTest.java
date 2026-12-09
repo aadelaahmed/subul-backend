@@ -81,7 +81,7 @@ class SubmissionServiceTest {
         when(babs.findById(2)).thenReturn(Optional.of(new Bab(2, "hidden", "H", null, 2, false, 0, 0, 0)));
         when(babs.findById(3)).thenReturn(Optional.empty());
         when(submissions.countByUserSince(eq(USER), any())).thenReturn(0);
-        when(submissions.insert(anyLong(), any(), any(), any(), any(), anyLong(), any(), any(), any(), any(), any()))
+        when(submissions.insert(anyLong(), any(), any(), any(), any(), anyLong(), any(), any(), any(), any(), any(), any()))
                 .thenReturn(100L);
         when(submissions.findById(100)).thenReturn(Optional.of(pending(100)));
     }
@@ -95,13 +95,13 @@ class SubmissionServiceTest {
 
         // No end time: the length waits for the admin.
         verify(submissions).insert(USER, "https://www.youtube.com/watch?v=" + ID + "&t=90", KEY, null, null, 1L, 90, null,
-                null, REASON, NOW.plusDays(7));
+                null, REASON, null, NOW.plusDays(7));
     }
 
     @Test
     void anExplicitStartWinsOverTheLink() {
         service.submit(USER, new SubmissionService.NewSubmission("https://youtu.be/" + ID + "?t=90", null, 1, 30, 120, REASON));
-        verify(submissions).insert(eq(USER), anyString(), eq(KEY), isNull(), isNull(), eq(1L), eq(30), eq(120), eq("short"), eq(REASON), any());
+        verify(submissions).insert(eq(USER), anyString(), eq(KEY), isNull(), isNull(), eq(1L), eq(30), eq(120), eq("short"), eq(REASON), isNull(), any());
     }
 
     @Test
@@ -109,15 +109,15 @@ class SubmissionServiceTest {
         service.submit(USER, new SubmissionService.NewSubmission(
                 "https://www.youtube.com/shorts/" + ID, null, 1, null, null, REASON));
         verify(submissions).insert(eq(USER), eq("https://www.youtube.com/shorts/" + ID), eq(KEY), isNull(), isNull(), eq(1L), isNull(),
-                isNull(), eq("short"), eq(REASON), any());
+                isNull(), eq("short"), eq(REASON), isNull(), any());
     }
 
     @Test
     void suggestingNeverCallsYouTube_theLengthComesFromWhatTheUserTyped() {
         service.submit(USER, new SubmissionService.NewSubmission("https://youtu.be/" + ID, null, 1, 60, 60 + 20 * 60, REASON));
-        verify(submissions).insert(eq(USER), anyString(), eq(KEY), isNull(), isNull(), eq(1L), eq(60), eq(1260), eq("medium"), eq(REASON), any());
+        verify(submissions).insert(eq(USER), anyString(), eq(KEY), isNull(), isNull(), eq(1L), eq(60), eq(1260), eq("medium"), eq(REASON), isNull(), any());
         service.submit(USER, new SubmissionService.NewSubmission("https://www.facebook.com/watch/?v=1", null, 1, null, null, REASON));
-        verify(submissions).insert(eq(USER), anyString(), anyString(), isNull(), isNull(), eq(1L), isNull(), isNull(), isNull(), eq(REASON), any());
+        verify(submissions).insert(eq(USER), anyString(), anyString(), isNull(), isNull(), eq(1L), isNull(), isNull(), isNull(), eq(REASON), isNull(), any());
         verify(videos, never()).resolve(anyString(), any(), any());
     }
 
@@ -126,9 +126,9 @@ class SubmissionServiceTest {
         service.submit(USER, new SubmissionService.NewSubmission("https://youtu.be/" + ID, null, 1, null, null, "   "));
         service.submit(USER, new SubmissionService.NewSubmission("https://youtu.be/" + ID, null, 1, null, null, null));
         verify(submissions, org.mockito.Mockito.times(2))
-                .insert(eq(USER), anyString(), eq(KEY), isNull(), isNull(), eq(1L), any(), any(), any(), isNull(), any());
+                .insert(eq(USER), anyString(), eq(KEY), isNull(), isNull(), eq(1L), any(), any(), any(), isNull(), isNull(), any());
         service.submit(USER, new SubmissionService.NewSubmission("https://youtu.be/" + ID, null, 1, null, null, " ok "));
-        verify(submissions).insert(eq(USER), anyString(), eq(KEY), isNull(), isNull(), eq(1L), any(), any(), any(), eq("ok"), any());
+        verify(submissions).insert(eq(USER), anyString(), eq(KEY), isNull(), isNull(), eq(1L), any(), any(), any(), eq("ok"), isNull(), any());
     }
 
     @Test
@@ -268,7 +268,7 @@ class SubmissionServiceTest {
         service.submit(USER, new SubmissionService.NewSubmission(null, "  " + SOUND_URL + "#t=1:30 ", 1, null, 600, null));
         // The time in the audio link is the start when the video link gives none.
         verify(submissions).insert(eq(USER), isNull(), isNull(), eq(SOUND_URL + "#t=1:30"), eq(SOUND_KEY), eq(1L), eq(90),
-                eq(600), eq("medium"), isNull(), any());
+                eq(600), eq("medium"), isNull(), isNull(), any());
     }
 
     @Test
@@ -276,7 +276,7 @@ class SubmissionServiceTest {
         service.submit(USER, new SubmissionService.NewSubmission("https://youtu.be/" + ID + "?t=30", SOUND_URL + "#t=1:30", 1,
                 null, null, null));
         verify(submissions).insert(eq(USER), eq("https://youtu.be/" + ID + "?t=30"), eq(KEY), eq(SOUND_URL + "#t=1:30"),
-                eq(SOUND_KEY), eq(1L), eq(30), isNull(), isNull(), isNull(), any());
+                eq(SOUND_KEY), eq(1L), eq(30), isNull(), isNull(), isNull(), isNull(), any());
     }
 
     @Test
@@ -284,7 +284,7 @@ class SubmissionServiceTest {
         var e = assertDomainError(() -> service.submit(USER, new SubmissionService.NewSubmission(" ", null, 1, null, null, null)),
                 Reason.INVALID);
         assertThat(e.fieldErrors()).containsKey("url");
-        verify(submissions, never()).insert(anyLong(), any(), any(), any(), any(), anyLong(), any(), any(), any(), any(), any());
+        verify(submissions, never()).insert(anyLong(), any(), any(), any(), any(), anyLong(), any(), any(), any(), any(), any(), any());
     }
 
     @Test

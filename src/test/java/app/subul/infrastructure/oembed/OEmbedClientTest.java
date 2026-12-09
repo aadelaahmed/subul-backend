@@ -87,6 +87,10 @@ class OEmbedClientTest {
     void theSitesAsked() {
         assertThat(OEmbedClient.endpointFor("https://on.soundcloud.com/AbC")).isEqualTo(OEmbedClient.SOUNDCLOUD);
         assertThat(OEmbedClient.endpointFor("https://spotify.link/x")).isEqualTo(OEmbedClient.SPOTIFY);
-        assertThat(OEmbedClient.endpointFor("https://www.youtube.com/watch?v=x")).isNull();
+        // YouTube: only asked when its API gave nothing (VideoService decides; doc 41).
+        assertThat(OEmbedClient.endpointFor("https://www.youtube.com/watch?v=x")).isEqualTo(OEmbedClient.YOUTUBE);
+        assertThat(OEmbedClient.endpointFor("https://youtu.be/x")).isEqualTo(OEmbedClient.YOUTUBE);
+        assertThat(OEmbedClient.endpointFor("https://www.tiktok.com/@a/video/1")).isNull();
+        assertThat(OEmbedClient.endpointFor("https://notyoutube.com/x")).isNull();
     }
 }

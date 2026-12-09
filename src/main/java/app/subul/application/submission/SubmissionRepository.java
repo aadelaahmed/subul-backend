@@ -14,7 +14,7 @@ public interface SubmissionRepository {
     /** {@code url} and {@code videoKey}: the video link, or null; {@code audioUrl} and {@code audioKey}: the audio link, or null. */
     long insert(long userId, String url, String videoKey, String audioUrl, String audioKey, long babId,
                 Integer startSec, Integer endSec,
-                String length, String reason, OffsetDateTime expiresAt);
+                String length, String reason, String title, OffsetDateTime expiresAt);
 
     Optional<Submission> findById(long id);
 
@@ -39,7 +39,7 @@ public interface SubmissionRepository {
 
     /** The user's edit of a pending suggestion: every field, the bab's name, version + 1, edited_at. */
     void update(long id, String url, String videoKey, String audioUrl, String audioKey, long babId, Integer startSec,
-                Integer endSec, String length, String reason, OffsetDateTime now);
+                Integer endSec, String length, String reason, String title, OffsetDateTime now);
 
     /** Clips we already have with any of these links, video or audio ({@code platform:externalId} keys): one row per key matched. */
     List<ExistingClip> existingClipsFor(Collection<String> videoKeys);

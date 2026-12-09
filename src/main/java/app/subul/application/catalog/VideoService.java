@@ -71,9 +71,10 @@ public class VideoService {
 
     /**
      * Finds or creates the row for a link. Asks the site about it only for new links or links we never got metadata
-     * for, so re-using a video costs no API quota: YouTube (title, length, picture), or the free preview of
-     * SoundCloud and Spotify (title and picture, so an audio-only clip shows its artwork). A YouTube Music link is
-     * the same row as the YouTube video.
+     * for, so re-using a video costs no API quota: YouTube (title, length, picture; without an API key, or when the API
+     * fails, YouTube's free preview: title and picture, no length), or the free preview of other sites (SoundCloud and
+     * Spotify: title and picture, so an audio-only clip shows its artwork; TikTok, Instagram, Facebook: title through
+     * yt-dlp, doc 41). A YouTube Music link is the same row as the YouTube video.
      */
     public Video resolve(String url, Long sourceId, Kind kind) {
         VideoRef ref = check(url, kind);
@@ -85,7 +86,7 @@ public class VideoService {
         VideoMetadata meta = null;
         if (needsMetadata) {
             meta = VideoRef.YOUTUBE.equals(ref.platform())
-                    ? youtube.fetch(ref.externalId()).orElse(null)
+                    ? youtube.fetch(ref.externalId()).or(() -> previews.fetch(ref.canonicalUrl())).orElse(null)
                     : previews.fetch(ref.canonicalUrl()).orElse(null);
         }
         if (existing.isPresent() && meta == null && sourceId == null) {

@@ -109,7 +109,7 @@ class VideoServiceTest {
     }
 
     @Test
-    void aKnownLinkWithItsPictureIsNotLookedUpAgain_andYouTubeNeverUsesThePreview() {
+    void aKnownLinkWithItsPictureIsNotLookedUpAgain_andYouTubeUsesThePreviewOnlyWhenItsApiGivesNothing() {
         Video known = new Video(2, "other", "https://soundcloud.com/a/b", "https://soundcloud.com/a/b", "T", null, null,
                 "https://i1.sndcdn.com/a.jpg", null, NOW.atOffset(ZoneOffset.UTC));
         when(videos.findByRef("other", "https://soundcloud.com/a/b")).thenReturn(Optional.of(known));
@@ -117,9 +117,18 @@ class VideoServiceTest {
 
         when(videos.findByRef("youtube", ID)).thenReturn(Optional.empty());
         when(videos.upsert(any(), any(), any(), any())).thenReturn(row(NOW.atOffset(ZoneOffset.UTC)));
+        when(youtube.fetch(ID)).thenReturn(Optional.of(new VideoMetadata("T", "C", 600, null)));
         service.resolve("https://youtu.be/" + ID, null);
-
         verify(previews, never()).fetch(anyString());
+
+        // No API key (or the API failed): YouTube's free preview gives the title (doc 41).
+        when(youtube.fetch(ID)).thenReturn(Optional.empty());
+        VideoMetadata preview = new VideoMetadata("From the preview", "Channel", null, "https://i.ytimg.com/vi/x/hqdefault.jpg");
+        String clean = "https://www.youtube.com/watch?v=" + ID;
+        when(previews.fetch(clean)).thenReturn(Optional.of(preview));
+        service.resolve("https://youtu.be/" + ID, null);
+        verify(previews).fetch(clean);
+        verify(videos).upsert(any(), eq(preview), any(), any());
     }
 
     @Test
