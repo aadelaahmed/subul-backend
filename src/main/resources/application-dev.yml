@@ -1,5 +1,10 @@
 # Local development only. Activate with SPRING_PROFILES_ACTIVE=dev.
 app:
+  push:
+    # Debug builds of the app listen to all-dev (N18): broadcasts sent from the laptop never reach real users.
+    topic: ${SUBUL_FCM_TOPIC:all-dev}
+  broadcasts:
+    max-per-day: ${SUBUL_BROADCASTS_PER_DAY:100}
   auth:
     # Dev-only secret. Never reuse it anywhere else.
     jwt-secret: dev-only-secret-change-me-0123456789abcdef

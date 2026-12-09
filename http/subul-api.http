@@ -257,3 +257,19 @@ Authorization: Bearer {{user}}
 Content-Type: application/json
 
 {"url": "https://www.youtube.com/playlist?list=PLOBi4uttOqkM", "babId": 1, "title": "سلسلة التوبة", "startSec": 60}
+
+### 23. A broadcast to every user (NEXT-TASKS N18, doc 43): title (<= 80), body (<= 300), clipId optional (a clip shown to
+### users). Pushed through Firebase when the server has its key ("pushed": true), else "pushed": false with "pushError";
+### either way the app's home screen shows it for a week. 429 past SUBUL_BROADCASTS_PER_DAY (5) in 24 hours; users get 403.
+POST {{base}}/admin/broadcasts
+Authorization: Bearer {{admin}}
+Content-Type: application/json
+
+{"title": "مقطع مهم", "body": "شاهدوه الليلة", "clipId": 1}
+
+### 23b. The broadcasts sent, newest first, with whether the phones were reached.
+GET {{base}}/admin/broadcasts
+Authorization: Bearer {{admin}}
+
+### 23c. What the home screen shows (no sign-in): the newest broadcast of the last week; 204 when there is none.
+GET {{base}}/announcement

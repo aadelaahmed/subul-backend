@@ -42,7 +42,7 @@ class SecurityConfig {
                 .authorizeHttpRequests(auth -> auth
                         .requestMatchers(HttpMethod.GET, "/api/v1/babs/**", "/api/v1/clips/**", "/api/v1/sources/**",
                                 "/api/v1/videos/*/picture",
-                                "/api/v1/reminders", "/api/v1/clip-lengths", "/api/v1/link-sites").permitAll()
+                                "/api/v1/reminders", "/api/v1/clip-lengths", "/api/v1/link-sites", "/api/v1/announcement").permitAll()
                         .requestMatchers(HttpMethod.POST, "/api/v1/auth/**").permitAll()
                         .requestMatchers("/v3/api-docs/**", "/swagger-ui/**", "/swagger-ui.html").permitAll()
                         .requestMatchers("/actuator/health/**", "/actuator/info").permitAll()
