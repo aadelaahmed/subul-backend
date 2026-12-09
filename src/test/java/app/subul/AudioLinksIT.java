@@ -168,12 +168,40 @@ class AudioLinksIT extends IntegrationTest {
         assertThat((List) group.get("existingClips")).extracting(c -> ((Number) ((Map) c).get("clipId")).longValue())
                 .containsExactly(clipId);
 
+        // The review page shows each clip we have from that link with its minutes, abwab and state (doc 41).
+        Map known = (Map) ((List) get("/api/v1/admin/submissions/" + id, admin).map().get("existingClips")).get(0);
+        assertThat(known).containsEntry("startSec", 0).containsEntry("endSec", null).containsEntry("published", true)
+                .containsKey("durationSec");
+        assertThat((List) known.get("babs")).hasSize(1);
+
         Res accepted = post("/api/v1/admin/submissions/" + id + "/accept", Map.of("existingClipId", clipId), admin);
         assertThat(accepted.status()).as(accepted.toString()).isEqualTo(200);
 
         Map clip = get("/api/v1/clips/" + clipId).map();
         assertThat((List) clip.get("links")).hasSize(2);
         assertThat(link(clip, 1)).containsEntry("url", sound);
+    }
+
+    @Test
+    void theSameEpisodeUnderAnotherLink_isAttachedToTheClipTheAdminFoundBySearch() {
+        String admin = newAdmin(), user = newUser();
+        long bab = newBab(admin, true);
+        long other = newBab(admin, true);
+        long clipId = newClip(admin, youtube(newVideoId()), 0, bab);  // YouTube only
+        String sound = soundcloud();
+        long id = post("/api/v1/submissions", Map.of("audioUrl", sound, "babId", other), user).id();  // no link in common
+        assertThat((List) get("/api/v1/admin/submissions/" + id, admin).map().get("existingClips")).isEmpty();
+
+        Res accepted = post("/api/v1/admin/submissions/" + id + "/accept", Map.of("existingClipId", clipId), admin);
+        assertThat(accepted.status()).as(accepted.toString()).isEqualTo(200);
+        Map clip = get("/api/v1/clips/" + clipId).map();
+        assertThat((List) clip.get("links")).hasSize(2);
+        assertThat(link(clip, 1)).containsEntry("url", sound);
+
+        // A second video link would replace nothing: still refused (SubmissionIT.reviewErrorsNameTheBadField too).
+        long video = submit(user, youtube(newVideoId()), bab);
+        assertFieldError(post("/api/v1/admin/submissions/" + video + "/accept", Map.of("existingClipId", clipId), admin),
+                "existingClipId");
     }
 
     @Test

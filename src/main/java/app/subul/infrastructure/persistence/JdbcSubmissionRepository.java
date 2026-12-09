@@ -39,16 +39,18 @@ class JdbcSubmissionRepository implements SubmissionRepository {
             rs.getString("reason"),
             rs.getString("status"), Sql.timestamp(rs, "created_at"), Sql.timestamp(rs, "expires_at"),
             Sql.nullableLong(rs, "reviewed_by"), Sql.timestamp(rs, "reviewed_at"), rs.getString("review_note"),
-            Sql.nullableLong(rs, "clip_id"), rs.getInt("version"), Sql.timestamp(rs, "edited_at"));
+            Sql.nullableLong(rs, "clip_id"), rs.getInt("version"), Sql.timestamp(rs, "edited_at"),
+            rs.getString("title"));
 
     public long insert(long userId, String url, String videoKey, String audioUrl, String audioKey, long babId,
-                       Integer startSec, Integer endSec, String length, String reason, OffsetDateTime expiresAt) {
+                       Integer startSec, Integer endSec, String length, String reason, String title,
+                       OffsetDateTime expiresAt) {
         return Sql.write(() -> jdbc.sql("""
                         INSERT INTO submissions (user_id, url, video_key, audio_url, audio_key, bab_id, bab_name, start_sec,
-                                                 end_sec, length, reason, expires_at)
+                                                 end_sec, length, reason, title, expires_at)
                         VALUES (:userId, :url, :videoKey, :audioUrl, :audioKey, :babId,
                                 (SELECT name FROM babs WHERE id = :babId), :startSec, :endSec, :length,
-                                :reason, :expiresAt)
+                                :reason, :title, :expiresAt)
                         RETURNING id
                         """)
                 .param("userId", userId)
@@ -60,7 +62,8 @@ class JdbcSubmissionRepository implements SubmissionRepository {
                 .param("startSec", startSec, java.sql.Types.INTEGER)
                 .param("endSec", endSec, java.sql.Types.INTEGER)
                 .param("length", length)
-                .param("reason", reason)
+                .param("reason", reason, java.sql.Types.VARCHAR)
+                .param("title", title, java.sql.Types.VARCHAR)
                 .param("expiresAt", expiresAt)
                 .query(Long.class).single());
     }
@@ -141,12 +144,12 @@ class JdbcSubmissionRepository implements SubmissionRepository {
     }
 
     public void update(long id, String url, String videoKey, String audioUrl, String audioKey, long babId,
-                       Integer startSec, Integer endSec, String length, String reason, OffsetDateTime now) {
+                       Integer startSec, Integer endSec, String length, String reason, String title, OffsetDateTime now) {
         Sql.write(() -> jdbc.sql("""
                         UPDATE submissions
                         SET url = :url, video_key = :videoKey, audio_url = :audioUrl, audio_key = :audioKey,
                             bab_id = :babId, bab_name = (SELECT name FROM babs WHERE id = :babId),
-                            start_sec = :startSec, end_sec = :endSec, length = :length, reason = :reason,
+                            start_sec = :startSec, end_sec = :endSec, length = :length, reason = :reason, title = :title,
                             version = version + 1, edited_at = :now
                         WHERE id = :id AND status = 'pending'
                         """)
@@ -160,6 +163,7 @@ class JdbcSubmissionRepository implements SubmissionRepository {
                 .param("endSec", endSec, java.sql.Types.INTEGER)
                 .param("length", length, java.sql.Types.VARCHAR)
                 .param("reason", reason, java.sql.Types.VARCHAR)
+                .param("title", title, java.sql.Types.VARCHAR)
                 .param("now", now)
                 .update());
     }
@@ -170,13 +174,18 @@ class JdbcSubmissionRepository implements SubmissionRepository {
             return List.of();
         }
         return jdbc.sql("""
-                        SELECT DISTINCT v.platform || ':' || v.external_id AS video_key, c.id AS clip_id, c.title
+                        SELECT DISTINCT v.platform || ':' || v.external_id AS video_key, c.id AS clip_id, c.title,
+                               c.start_sec, c.end_sec, c.is_published, v.duration_sec,
+                               ARRAY(SELECT b.name FROM clip_babs cb JOIN babs b ON b.id = cb.bab_id
+                                     WHERE cb.clip_id = c.id ORDER BY b.sort_order, b.id) AS bab_names
                         FROM clips c JOIN videos v ON v.id IN (c.video_id, c.audio_id)
                         WHERE v.platform || ':' || v.external_id IN (:keys)
                         ORDER BY clip_id
                         """)
                 .param("keys", videoKeys)
-                .query((rs, n) -> new ExistingClip(rs.getString("video_key"), rs.getLong("clip_id"), rs.getString("title")))
+                .query((rs, n) -> new ExistingClip(rs.getString("video_key"), rs.getLong("clip_id"), rs.getString("title"),
+                        rs.getInt("start_sec"), (Integer) rs.getObject("end_sec"), rs.getBoolean("is_published"),
+                        List.of((String[]) rs.getArray("bab_names").getArray()), (Integer) rs.getObject("duration_sec")))
                 .list();
     }
 

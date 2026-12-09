@@ -27,6 +27,7 @@ import app.subul.domain.catalog.Bab;
 import app.subul.domain.catalog.ClipLength;
 import app.subul.domain.catalog.ClipLengths;
 import app.subul.domain.catalog.LinkSites.Kind;
+import app.subul.domain.catalog.Playlists;
 import app.subul.domain.catalog.Video;
 import app.subul.domain.catalog.VideoRef;
 import app.subul.domain.submission.ExistingClip;
@@ -66,12 +67,17 @@ public class SubmissionService {
      * Short, medium or long is not theirs to choose: the server computes it.
      */
     public record NewSubmission(String url, String audioUrl, long babId, Integer startSec, Integer endSec,
-                                String reason) {
+                                String reason, String title) {
+
+        /** Without a title (N17: optional). */
+        public NewSubmission(String url, String audioUrl, long babId, Integer startSec, Integer endSec, String reason) {
+            this(url, audioUrl, babId, startSec, endSec, reason, null);
+        }
     }
 
     /** A suggestion's fields after the checks: links and their keys, times, length, reason. */
     private record Checked(String url, String videoKey, String audioUrl, String audioKey, long babId, Integer start,
-                           Integer end, String length, String reason) {
+                           Integer end, String length, String reason, String title) {
     }
 
     /** The same checks for a new suggestion and an edited one (400 on the field at fault). Creates nothing. */
@@ -91,6 +97,10 @@ public class SubmissionService {
                 : videoRef != null && videoRef.startSec() != null ? videoRef.startSec()
                 : audioRef != null ? audioRef.startSec() : null;
         Integer end = s.endSec();
+        if (Playlists.mainIsPlaylist(url, audioUrl)) {
+            start = null;  // a whole playlist has no times (N17)
+            end = null;
+        }
         if (start != null && start < 0) {
             throw DomainException.invalid("startSec", "startSec must be 0 or more");
         }
@@ -102,7 +112,8 @@ public class SubmissionService {
         // length is computed from it (or the admin picks it).
         String length = lengths.compute(null, start == null ? 0 : start, end, url, audioUrl);
         return new Checked(url, videoRef == null ? null : videoRef.key(), audioUrl,
-                audioRef == null ? null : audioRef.key(), s.babId(), start, end, length, blankToNull(s.reason()));
+                audioRef == null ? null : audioRef.key(), s.babId(), start, end, length, blankToNull(s.reason()),
+                blankToNull(s.title() == null ? null : s.title().strip()));
     }
 
     /** {@code reason} (why it fits the bab) is optional; blank is stored as none. */
@@ -117,7 +128,7 @@ public class SubmissionService {
                     "You can send up to " + config.maxPerDay() + " suggestions a day. Thank you, please try tomorrow.");
         }
         long id = submissions.insert(userId, c.url(), c.videoKey(), c.audioUrl(), c.audioKey(), c.babId(), c.start(),
-                c.end(), c.length(), c.reason(), now.plus(config.reviewWindow()));
+                c.end(), c.length(), c.reason(), c.title(), now.plus(config.reviewWindow()));
         return submissions.findById(id).orElseThrow();
     }
 
@@ -136,7 +147,7 @@ public class SubmissionService {
         }
         Checked c = check(s);
         submissions.update(id, c.url(), c.videoKey(), c.audioUrl(), c.audioKey(), c.babId(), c.start(), c.end(),
-                c.length(), c.reason(), now());
+                c.length(), c.reason(), c.title(), now());
         return submissions.findById(id).orElseThrow();
     }
 
@@ -244,7 +255,8 @@ public class SubmissionService {
      * <p>
      * Links, {@code url} (video) and {@code audioUrl}: null keeps the one the user sent, blank drops it, a link
      * replaces it or adds the one the user did not send. At least one must remain. When attaching to a clip we
-     * already have, a link of a kind that clip lacks is added to it; its own links are never replaced.
+     * already have, a link of a kind that clip lacks is added to it; its own links are never replaced. That clip must
+     * share a link with the suggestion, or (found by search, doc 41) lack every kind of link the suggestion brings.
      * {@code useVideoPicture} («استخدم صورة الفيديو») is for a new clip: null keeps it on.
      */
     public record Acceptance(Long existingClipId, String url, String audioUrl, String title, String summary,
@@ -299,8 +311,13 @@ public class SubmissionService {
                     ours.add(r.key());
                 }
             }
-            if (Collections.disjoint(clipKeys, ours)) {
-                throw DomainException.invalid("existingClipId", "Clip " + a.existingClipId() + " has none of this suggestion's links");
+            // No link in common: the admin found the clip by search (doc 41: the same episode under another link, a
+            // SoundCloud episode of a YouTube clip). Allowed only when each of the suggestion's links fills a kind the clip
+            // lacks, so no link is silently dropped.
+            boolean fillsGaps = (videoRef == null || current.video() == null) && (audioRef == null || current.audio() == null);
+            if (Collections.disjoint(clipKeys, ours) && !fillsGaps) {
+                throw DomainException.invalid("existingClipId", "Clip " + a.existingClipId()
+                        + " shares no link with this suggestion and already has a link of the same kind");
             }
             clips.addToBabs(a.existingClipId(), babIds);
             Video addVideo = current.video() == null && url != null ? videos.resolve(url, a.sourceId(), Kind.VIDEO) : null;

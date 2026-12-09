@@ -85,4 +85,26 @@ class SearchServiceTest {
         assertThat(r.clipsTotal()).isEqualTo(3);
         assertThat(r.query()).isEqualTo("قناة");
     }
+
+    @Test
+    void similarTitles_findTheSameEpisodeUnderAnotherLink_bestFirst() {
+        // A SoundCloud track titled like the clip (punctuation and spelling aside): clip 11 by its own title.
+        assertThat(service.similar("إزاى تسيبها على ربّنا | بودكاست وعي", 3)).extracting(h -> h.clip().id())
+                .containsExactly(11L);
+        // Or by its video's title («حلقة 12»).
+        assertThat(service.similar("حلقة ١٢ من بودكاست", 3)).extracting(h -> h.clip().id()).containsExactly(12L);
+        SearchService.ClipHit hit = service.similar("حلقة 12", 3).get(0);
+        assertThat(hit.published()).isFalse();
+        assertThat(hit.babs()).extracting(SearchService.BabRef::name).containsExactly("التوبة", "الصبر");
+    }
+
+    @Test
+    void similarTitles_needTwoSharedWordsAndMostOfTheShorterTitle() {
+        assertThat(service.similar("الصبر", 3)).isEmpty();
+        assertThat(service.similar("على من في", 3)).isEmpty();  // common words only
+        assertThat(service.similar("كلام عن الأخلاق الحسنة", 3)).isEmpty();
+        assertThat(service.similar(null, 3)).isEmpty();
+        assertThat(SearchService.overlap(java.util.Set.of("a1", "b1", "c1", "d1"), java.util.Set.of("a1", "b1", "x", "y"))).isZero();
+        assertThat(SearchService.overlap(java.util.Set.of("a1", "b1", "c1"), java.util.Set.of("a1", "b1", "c1", "x"))).isEqualTo(1.0);
+    }
 }

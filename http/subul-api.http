@@ -207,7 +207,8 @@ GET {{base}}/videos/1/picture
 GET {{base}}/admin/submissions/list?status=pending
 Authorization: Bearer {{admin}}
 
-### 20b. One suggestion's review page: the suggestion (with "version"), its picture, and the clips we already have for its link.
+### 20b. One suggestion's review page: the suggestion (with "version"), its picture, and the clips we already have for its link,
+### each with startSec, endSec, published, babs (names) and the episode's durationSec (doc 41).
 GET {{base}}/admin/submissions/1
 Authorization: Bearer {{admin}}
 
@@ -242,3 +243,17 @@ Authorization: Bearer {{admin}}
 Content-Type: application/json
 
 {"ids": [3, 4]}
+
+### 21. Clips that may be the same episode as a link titled like this (doc 41): two words or more shared with the clip's
+### title or its video's title, 60% of the shorter; best first, at most limit (1-10, default 3). For a SoundCloud link of
+### a clip we have from YouTube: accept it onto that clip with "existingClipId" (an audio link joins a YouTube-only clip).
+GET {{base}}/admin/search/similar?title=إزاي تسيبها على ربنا - بودكاست وعي&limit=3
+Authorization: Bearer {{admin}}
+
+### 22. A suggestion with the user's own title for the clip (NEXT-TASKS N17, doc 42): optional, at most 200 characters.
+### A playlist link is a whole playlist: the times sent are dropped ("startSec" and "endSec" come back null) and it is long.
+POST {{base}}/submissions
+Authorization: Bearer {{user}}
+Content-Type: application/json
+
+{"url": "https://www.youtube.com/playlist?list=PLOBi4uttOqkM", "babId": 1, "title": "سلسلة التوبة", "startSec": 60}

@@ -15,13 +15,23 @@ import java.util.stream.Stream;
  * <p>
  * {@code babId} is null once its bab was deleted; {@code babName} stays (doc 39). {@code clipId} is null for an accepted
  * suggestion whose clip was deleted since. {@code version} counts the user's edits (1 when sent); {@code editedAt} is the
- * last one, null when never edited.
+ * last one, null when never edited. {@code title} is the clip title the user gave, if any (N17).
  */
 public record Submission(
         long id, long userId, String userName, String url, String videoKey, String audioUrl, String audioKey,
         Long babId, String babName, Integer startSec, Integer endSec, String length, String reason, String status,
         OffsetDateTime createdAt, OffsetDateTime expiresAt, Long reviewedBy, OffsetDateTime reviewedAt,
-        String reviewNote, Long clipId, int version, OffsetDateTime editedAt) {
+        String reviewNote, Long clipId, int version, OffsetDateTime editedAt, String title) {
+
+    /** Without a title from the user. */
+    public Submission(long id, long userId, String userName, String url, String videoKey, String audioUrl,
+                      String audioKey, Long babId, String babName, Integer startSec, Integer endSec, String length,
+                      String reason, String status, OffsetDateTime createdAt, OffsetDateTime expiresAt,
+                      Long reviewedBy, OffsetDateTime reviewedAt, String reviewNote, Long clipId, int version,
+                      OffsetDateTime editedAt) {
+        this(id, userId, userName, url, videoKey, audioUrl, audioKey, babId, babName, startSec, endSec, length,
+                reason, status, createdAt, expiresAt, reviewedBy, reviewedAt, reviewNote, clipId, version, editedAt, null);
+    }
 
     /** A suggestion never edited (version 1). */
     public Submission(long id, long userId, String userName, String url, String videoKey, String audioUrl,
@@ -29,7 +39,7 @@ public record Submission(
                       String reason, String status, OffsetDateTime createdAt, OffsetDateTime expiresAt,
                       Long reviewedBy, OffsetDateTime reviewedAt, String reviewNote, Long clipId) {
         this(id, userId, userName, url, videoKey, audioUrl, audioKey, (Long) babId, babName, startSec, endSec, length,
-                reason, status, createdAt, expiresAt, reviewedBy, reviewedAt, reviewNote, clipId, 1, null);
+                reason, status, createdAt, expiresAt, reviewedBy, reviewedAt, reviewNote, clipId, 1, null, null);
     }
 
     public static final String PENDING = "pending";
