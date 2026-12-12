@@ -118,6 +118,18 @@ app:
     # Look up the title and picture of SoundCloud and Spotify links (free, no key) when they are first added, so an
     # audio-only clip shows its artwork. false: never call those sites.
     enabled: ${SUBUL_OEMBED_ENABLED:true}
+  broadcasts:
+    # An admin's message to every user (NEXT-TASKS N18): at most this many in any 24 hours, so a slip can't flood
+    # everyone's phone; the newest shows on the app's home screen for this long.
+    max-per-day: ${SUBUL_BROADCASTS_PER_DAY:5}
+    show-for: ${SUBUL_BROADCAST_SHOW_FOR:7d}
+  push:
+    # Firebase Cloud Messaging (N18): the project's service account, as a file path (the laptop) or as the JSON itself
+    # (Render: a secret value). Both empty: broadcasts only show in the app. Never commit the key.
+    credentials-file: ${SUBUL_FCM_CREDENTIALS_FILE:}
+    credentials: ${SUBUL_FCM_CREDENTIALS:}
+    # The topic every phone listens to; debug builds of the app listen to "all-dev" (the dev profile's).
+    topic: ${SUBUL_FCM_TOPIC:all}
   link-pictures:
     # TikTok, Instagram and Facebook links get their picture with yt-dlp, once, when a clip first uses them (doc 38):
     # their previews give none since 2025-2026. The server keeps a small copy. false: never run yt-dlp; those clips show

@@ -46,6 +46,10 @@ services:
       # music.youtube.com). To add a site, add SUBUL_VIDEO_HOSTS or SUBUL_AUDIO_HOSTS (the whole list,
       # comma-separated) under the service's Environment in the Render dashboard; Render restarts the server.
       # A variable this file does not list is left alone by Blueprint syncs.
+      # The Firebase service account key (N18): paste the whole JSON as a secret value. Empty: broadcasts only show in
+      # the app. Never commit it.
+      - key: SUBUL_FCM_CREDENTIALS
+        sync: false
       # Swagger UI / OpenAPI JSON. Keep false in production: they list every admin endpoint.
       - key: SUBUL_API_DOCS_ENABLED
         value: "false"
