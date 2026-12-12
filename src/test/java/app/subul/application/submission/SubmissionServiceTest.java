@@ -53,8 +53,9 @@ class SubmissionServiceTest {
     final BabRepository babs = mock(BabRepository.class);
     final ClipService clips = mock(ClipService.class);
     final VideoService videos = mock(VideoService.class);
+    final PersonalPushes pushes = mock(PersonalPushes.class);
     final SubmissionService service = new SubmissionService(submissions, users, babs, clips, videos,
-            new ClipLengths(new LengthBands(8, 45)), TestFixtures.submissionSettings(3), Clock.fixed(NOW_INSTANT, ZoneOffset.UTC));
+            new ClipLengths(new LengthBands(8, 45)), TestFixtures.submissionSettings(3), Clock.fixed(NOW_INSTANT, ZoneOffset.UTC), pushes);
 
     static Submission row(long id, String key, String status, OffsetDateTime expiresAt, OffsetDateTime createdAt) {
         return new Submission(id, USER, "Ali", "https://youtu.be/" + ID + "?t=90", key, null, null, 1, "التوبة",

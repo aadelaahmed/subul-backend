@@ -13,7 +13,10 @@ import java.security.spec.PKCS8EncodedKeySpec;
 import java.time.Clock;
 import java.time.Duration;
 import java.time.Instant;
+import java.util.ArrayList;
 import java.util.Base64;
+import java.util.Collection;
+import java.util.List;
 import java.util.LinkedHashMap;
 import java.util.Map;
 
@@ -47,6 +50,8 @@ public class FcmPushSender implements PushSender {
     static final String SCOPE = "https://www.googleapis.com/auth/firebase.messaging";
     static final String FCM = "https://fcm.googleapis.com";
     static final String CHANNEL = "broadcast";
+    /** Personal notifications (N19): the app's «تنبيهات حسابي» channel. */
+    static final String ACCOUNT_CHANNEL = "account";
 
     private final PushProperties config;
     private final RestClient http;
@@ -85,14 +90,55 @@ public class FcmPushSender implements PushSender {
 
     @Override
     public synchronized void sendToAll(String title, String body, Map<String, String> data) {
-        ServiceAccount sa = account();
-        Map<String, Object> message = new LinkedHashMap<>();
+        Map<String, Object> message = message(title, body, data, CHANNEL);
         message.put("topic", config.topic());
+        post(message);
+        log.info("Broadcast pushed to topic {}", config.topic());
+    }
+
+    @Override
+    public synchronized List<String> sendToDevices(Collection<String> tokens, String title, String body,
+                                                   Map<String, String> data) {
+        List<String> gone = new ArrayList<>();
+        for (String device : tokens) {
+            Map<String, Object> message = message(title, body, data, ACCOUNT_CHANNEL);
+            message.put("token", device);
+            try {
+                post(message);
+            } catch (PushFailedException e) {
+                if (isGone(e)) {
+                    gone.add(device);
+                } else {
+                    throw e;
+                }
+            }
+        }
+        log.info("Personal notification sent to {} phone(s), {} gone", tokens.size() - gone.size(), gone.size());
+        return gone;
+    }
+
+    /** FCM's answer for a token that no longer exists: 404 UNREGISTERED, or 400 about the token itself. */
+    static boolean isGone(PushFailedException e) {
+        if (!(e.getCause() instanceof RestClientResponseException r)) {
+            return false;
+        }
+        String answer = r.getResponseBodyAsString();
+        return r.getStatusCode().value() == 404 || answer.contains("UNREGISTERED")
+                || (r.getStatusCode().value() == 400 && answer.contains("registration token"));
+    }
+
+    private static Map<String, Object> message(String title, String body, Map<String, String> data, String channel) {
+        Map<String, Object> message = new LinkedHashMap<>();
         message.put("notification", Map.of("title", title, "body", body));
         message.put("data", data);
         message.put("android", Map.of("priority", "high",
-                "notification", Map.of("channel_id", CHANNEL, "icon", "ic_notification", "sound", "default")));
+                "notification", Map.of("channel_id", channel, "icon", "ic_notification", "sound", "default")));
         message.put("apns", Map.of("payload", Map.of("aps", Map.of("sound", "default"))));
+        return message;
+    }
+
+    private void post(Map<String, Object> message) {
+        ServiceAccount sa = account();
         try {
             http.post()
                     .uri(fcmBase + "/v1/projects/{project}/messages:send", sa.projectId())
@@ -101,7 +147,6 @@ public class FcmPushSender implements PushSender {
                     .body(Map.of("message", message))
                     .retrieve()
                     .toBodilessEntity();
-            log.info("Broadcast pushed to topic {}", config.topic());
         } catch (RestClientResponseException e) {
             if (e.getStatusCode().value() == 401) {
                 tokenUntil = Instant.EPOCH;  // ask for a new token next time
