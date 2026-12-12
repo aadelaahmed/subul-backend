@@ -273,3 +273,18 @@ Authorization: Bearer {{admin}}
 
 ### 23c. What the home screen shows (no sign-in): the newest broadcast of the last week; 204 when there is none.
 GET {{base}}/announcement
+
+### 24. Personal notifications (NEXT-TASKS N19, doc 44): this phone's Firebase token goes with the signed-in account
+### (platform android or ios). The last account signed in on a phone owns its token. 204. Signed out: 401.
+PUT {{base}}/me/push-device
+Authorization: Bearer {{user}}
+Content-Type: application/json
+
+{"token": "<the phone's FCM registration token>", "platform": "android"}
+
+### 24b. This phone stops getting them (the switch off, or before signing out). Only the owner's own row goes. 204.
+POST {{base}}/me/push-device/delete
+Authorization: Bearer {{user}}
+Content-Type: application/json
+
+{"token": "<the phone's FCM registration token>"}

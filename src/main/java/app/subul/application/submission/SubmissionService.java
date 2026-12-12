@@ -46,10 +46,11 @@ public class SubmissionService {
     private final ClipLengths lengths;
     private final SubmissionSettings config;
     private final Clock clock;
+    private final PersonalPushes pushes;
 
     public SubmissionService(SubmissionRepository submissions, UserRepository users, BabRepository babs,
                              ClipService clips, VideoService videos, ClipLengths lengths, SubmissionSettings config,
-                             Clock clock) {
+                             Clock clock, PersonalPushes pushes) {
         this.submissions = submissions;
         this.users = users;
         this.babs = babs;
@@ -58,6 +59,7 @@ public class SubmissionService {
         this.lengths = lengths;
         this.config = config;
         this.clock = clock;
+        this.pushes = pushes;
     }
 
     // ---------- Users ----------
@@ -129,6 +131,7 @@ public class SubmissionService {
         }
         long id = submissions.insert(userId, c.url(), c.videoKey(), c.audioUrl(), c.audioKey(), c.babId(), c.start(),
                 c.end(), c.length(), c.reason(), c.title(), now.plus(config.reviewWindow()));
+        pushes.suggestionSent(id);  // the admins hear of it (N19)
         return submissions.findById(id).orElseThrow();
     }
 
@@ -342,6 +345,7 @@ public class SubmissionService {
                     s.url(), s.audioUrl()).clip().id();
         }
         submissions.markAccepted(id, clipId, adminId, blankToNull(a.note()), now());
+        pushes.suggestionAccepted(id);  // the person who suggested it hears of it (N19), once this is saved
         return submissions.findById(id).orElseThrow();
     }
 

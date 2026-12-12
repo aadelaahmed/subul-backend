@@ -1,10 +1,12 @@
 package app.subul.application.broadcast;
 
+import java.util.Collection;
+import java.util.List;
 import java.util.Map;
 
 /**
- * Port: one notification to every phone that listens (one Firebase topic: the server keeps no device tokens).
- * Implemented by {@code infrastructure.push.FcmPushSender}.
+ * Port: notifications through Firebase: one to every phone that listens (a topic, no device list: broadcasts, N18), or
+ * one to given phones (personal notifications, N19). Implemented by {@code infrastructure.push.FcmPushSender}.
  */
 public interface PushSender {
 
@@ -16,6 +18,14 @@ public interface PushSender {
      * @throws PushFailedException when Firebase refuses it or cannot be reached
      */
     void sendToAll(String title, String body, Map<String, String> data);
+
+    /**
+     * One message to each of these phones (personal notifications, N19), on the app's «تنبيهات حسابي» channel.
+     *
+     * @return the tokens Firebase says no longer exist (the app was removed, or the token renewed), to forget
+     * @throws PushFailedException when Firebase refuses for another reason or cannot be reached
+     */
+    List<String> sendToDevices(Collection<String> tokens, String title, String body, Map<String, String> data);
 
     /** Firebase did not take the message; the text says why (shown to the admin). */
     class PushFailedException extends RuntimeException {

@@ -105,6 +105,28 @@ class FcmPushSenderTest {
                 .hasMessageContaining("PERMISSION_DENIED");
     }
 
+    /** N19: one message per phone on the «تنبيهات حسابي» channel; a phone Firebase no longer knows is reported, not fatal. */
+    @Test
+    void toPhones_oneMessageEach_andGonePhonesReported() {
+        server.expect(requestTo(TOKEN_URI))
+                .andRespond(withSuccess("{\"access_token\":\"tok-1\",\"expires_in\":3599}", MediaType.APPLICATION_JSON));
+        server.expect(requestTo(FCM + "/v1/projects/subul-test/messages:send"))
+                .andExpect(jsonPath("$.message.token").value("phone-a"))
+                .andExpect(jsonPath("$.message.topic").doesNotExist())
+                .andExpect(jsonPath("$.message.android.notification.channel_id").value("account"))
+                .andExpect(jsonPath("$.message.data.type").value("accepted"))
+                .andRespond(withSuccess("{}", MediaType.APPLICATION_JSON));
+        server.expect(requestTo(FCM + "/v1/projects/subul-test/messages:send"))
+                .andExpect(jsonPath("$.message.token").value("phone-b"))
+                .andRespond(withStatus(HttpStatus.NOT_FOUND)
+                        .body("{\"error\":{\"status\":\"NOT_FOUND\",\"details\":[{\"errorCode\":\"UNREGISTERED\"}]}}")
+                        .contentType(MediaType.APPLICATION_JSON));
+
+        assertThat(sender.sendToDevices(java.util.List.of("phone-a", "phone-b"), "قُبل اقتراحك", "شكرًا",
+                Map.of("type", "accepted", "clipId", "5"))).containsExactly("phone-b");
+        server.verify();
+    }
+
     @Test
     void configuredOnlyWithCredentials_andBadOnesSayWhy() {
         assertThat(new FcmPushSender(new PushProperties(null, null, "all"), Clock.systemUTC()).configured()).isFalse();
