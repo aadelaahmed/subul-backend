@@ -26,7 +26,7 @@ item in `qa-contract-audit.md`.
 | `SUBUL_VIDEO_HOSTS`, `SUBUL_AUDIO_HOSTS` | Leave unset: video youtube, facebook, instagram, tiktok; audio soundcloud, spotify, YouTube Music | Not in `render.yaml` on purpose: add either in the dashboard (the whole comma-separated list) to accept a new site, with no push and no app release. A wrong list refuses links in the app (the field says which sites it takes) |
 | `SUBUL_API_DOCS_ENABLED` | `false` | `true` publishes every admin endpoint |
 | `SUBUL_CORS_ORIGINS` | Empty (phones need none) | A wrong value only matters for a web version |
-| `SUBUL_DAILY_REMINDER_*`, `SUBUL_SUGGEST_REMINDER_*`, `SUBUL_DAILY_BY_LENGTH`, `SUBUL_DAILY_MEDIUM_DAYS`, `SUBUL_DAILY_LONG_DAYS`, `SUBUL_DAILY_*_BODY` | Leave unset to use the defaults (daily 20:00 opening bab `tazkiya`: short most days, medium Tuesday, long Friday; suggest Tuesday/Friday 21:00), or set the wording and days you choose | Reminders show the default wording; a bad time or day number stops the server at start with a clear message |
+| `SUBUL_DAILY_REMINDER_*`, `SUBUL_SUGGEST_REMINDER_*`, `SUBUL_DAILY_BY_LENGTH`, `SUBUL_DAILY_MEDIUM_DAYS`, `SUBUL_DAILY_LONG_DAYS`, `SUBUL_DAILY_*_BODY` | Leave unset to use the defaults (daily 20:00 from a different bab each day, named in the notification: short most days, medium Tuesday, long Friday; suggest Tuesday/Friday 21:00), or set the wording and days you choose | Reminders show the default wording; a bad time or day number stops the server at start with a clear message |
 | `SUBUL_SHORT_UNDER_MINUTES`, `SUBUL_LONG_OVER_MINUTES` | Leave unset for 8 and 45 (under 8 minutes قصير, 8–45 متوسط, over 45 طويل), or set other whole minutes | The app shows the defaults under each choice; a long value below the short one stops the server at start with a clear message. The app picks a change up on its next start |
 | `SPRING_PROFILES_ACTIVE` | **Not set** | `dev` would turn on dev sign-in; the server refuses to start that way with a real database (`DevLoginGuard`) |
 
@@ -165,11 +165,12 @@ For each accepted row:
 
 ## 7. Reminders (Android 13+ phone; also one Android 12 or older if you have it)
 
-Create and publish a bab with the address `tazkiya` (تزكية النفس) with clips of each kind first: at least two **قصير**, one **متوسط** and one **طويل**. The daily reminder opens a short clip most days, a medium one on Tuesday and a long one on Friday (the week runs Saturday to Friday). Run this on the **release** build from Play internal or closed testing (code shrinking is on there), not only on a debug build.
+Publish at least three abwab with clips first, with at least two **قصير**, one **متوسط** and one **طويل** among them. Each day the reminder names a different bab (N21), one with clips of that day's kind; it opens a short clip most days, a medium one on Tuesday and a long one on Friday (the week runs Saturday to Friday). Run this on the **release** build from Play internal or closed testing (code shrinking is on there), not only on a debug build.
 
 - [ ] Fresh install, first open: Android's **Allow notifications** dialog appears right away, with no card before it → allow. The home screen shows no reminder card.
-- [ ] Bell (top of home) → **التذكيرات**: both on. Daily: "مقطع متوسط يوم الثلاثاء، ومقطع طويل يوم الجمعة، ومقطع قصير في باقي الأيام." and "كل يوم · 8:00 م"; suggest: "الثلاثاء والجمعة · 9:00 م". Set **مقطع اليوم** to 2 minutes from now, close the app (swipe it away) → the notification arrives with the small arch icon and today's text (short, medium on Tuesday, long on Friday). It is scheduled "inexact" on purpose: usually within a minute or two, up to about 15 minutes late when the phone is idle.
-- [ ] Tap it → the app opens on a clip of today's kind from تزكية النفس. Do it again on a day of the same kind (or set the time again) → the next clip of that kind, not the same one.
+- [ ] Bell (top of home) → **التذكيرات**: both on. Daily: "مقطع متوسط يوم الثلاثاء، ومقطع طويل يوم الجمعة، ومقطع قصير في باقي الأيام، كل يوم من باب مختلف." and "كل يوم · 8:00 م"; suggest: "الثلاثاء والجمعة · 9:00 م". Set **مقطع اليوم** to 2 minutes from now, close the app (swipe it away) → the notification arrives with the app's small icon and today's text naming a bab, e.g. «مقطع قصير لليوم من باب الصبر في انتظارك» (short, medium on Tuesday, long on Friday). It is scheduled "inexact" on purpose: usually within a minute or two, up to about 15 minutes late when the phone is idle.
+- [ ] Tap it → the app opens on a clip of today's kind from the bab it named. Set the time a few minutes ahead again: it is still today, so the same bab, and the tap opens that bab's next clip, not the same one. Tomorrow's names another bab.
+- [ ] Optional: with `SUBUL_DAILY_REMINDER_BAB=<a bab's address>` on the server, restart the app → every day names that bab only.
 - [ ] Optional: with `SUBUL_DAILY_MEDIUM_DAYS` set to today's ISO day number on the server (6 = Saturday … 5 = Friday), restart the app, set the time 2 minutes ahead → the medium text, and the tap opens a medium clip. With no medium clip in the bab → it opens a clip of any kind instead.
 - [ ] Set the suggest reminder to 2 minutes from now → tap it → the suggest form (sign-in first if signed out).
 - [ ] Restart the phone, wait for a reminder time → it still arrives.
@@ -178,7 +179,7 @@ Create and publish a bab with the address `tazkiya` (تزكية النفس) with
 - [ ] Fresh install, **Don't allow** twice (first open, then **نعم، ذكّرني**) → the card says **الإشعارات مقفلة لسُبُل** and where to switch them on; **حسنًا** hides it for good. The reminders screen shows the blocked banner.
 - [ ] Fresh install, **Don't allow**, then **ليس الآن** on the card → the card goes and never comes back after restarting the app; in **التذكيرات** both are off.
 - [ ] With reminders on and allowed, switch Subul's notifications off in the phone's settings, come back to the app → the reminders screen shows the blocked banner. Switch them on again, come back → the banner is gone.
-- [ ] Unpublish the tazkiya bab, tap a daily reminder → "باب مقطع اليوم غير متاح الآن." and the home screen; no crash.
+- [ ] Unpublish the bab today's reminder names, tap it → "باب مقطع اليوم غير متاح الآن." and the home screen; no crash. Open the app again → the next days name other abwab.
 - [ ] Admin: send a suggestion from another account, then open the app as admin (or bring it back to the front) → a number on **حسابي** and on **مراجعة الاقتراحات**; review it → the number goes down.
 
 # Part C — When something fails, send back
