@@ -73,11 +73,13 @@ app:
     daily:
       enabled: ${SUBUL_DAILY_REMINDER_ENABLED:true}
       title: ${SUBUL_DAILY_REMINDER_TITLE:دقيقة لقلبك}
-      body: ${SUBUL_DAILY_REMINDER_BODY:مقطع اليوم من باب تزكية النفس في انتظارك}
+      # {bab} is replaced by the name of the day's bab on the phone (a text without it is used as is).
+      body: ${SUBUL_DAILY_REMINDER_BODY:مقطع اليوم من باب {bab} في انتظارك}
       time: ${SUBUL_DAILY_REMINDER_TIME:20:00}
       days: ${SUBUL_DAILY_REMINDER_DAYS:6,7,1,2,3,4,5}
-      # Tapping it opens the next clip of this bab.
-      bab-slug: ${SUBUL_DAILY_REMINDER_BAB:tazkiya}
+      # Empty: a different bab every day, picked by the app among the abwab with clips of the day's
+      # length and named in the notification (NEXT-TASKS N21). A bab's address here: always that bab.
+      bab-slug: ${SUBUL_DAILY_REMINDER_BAB:}
     suggest:
       enabled: ${SUBUL_SUGGEST_REMINDER_ENABLED:true}
       title: ${SUBUL_SUGGEST_REMINDER_TITLE:شاركنا مقطعًا نفعك}
@@ -92,9 +94,9 @@ app:
       enabled: ${SUBUL_DAILY_BY_LENGTH:true}
       medium-days: ${SUBUL_DAILY_MEDIUM_DAYS:2}
       long-days: ${SUBUL_DAILY_LONG_DAYS:5}
-      short-body: "${SUBUL_DAILY_SHORT_BODY:مقطع قصير لليوم من باب تزكية النفس في انتظارك}"
-      medium-body: "${SUBUL_DAILY_MEDIUM_BODY:منتصف الأسبوع: مقطع متوسط من باب تزكية النفس في انتظارك}"
-      long-body: "${SUBUL_DAILY_LONG_BODY:يوم الجمعة: مقطع طويل من باب تزكية النفس تختم به أسبوعك}"
+      short-body: "${SUBUL_DAILY_SHORT_BODY:مقطع قصير لليوم من باب {bab} في انتظارك}"
+      medium-body: "${SUBUL_DAILY_MEDIUM_BODY:منتصف الأسبوع: مقطع متوسط من باب {bab} في انتظارك}"
+      long-body: "${SUBUL_DAILY_LONG_BODY:يوم الجمعة: مقطع طويل من باب {bab} تختم به أسبوعك}"
   clip-lengths:
     # In minutes: under short-under-minutes is قصير, over long-over-minutes is طويل, between (both
     # included) is متوسط. The app shows them under each choice (GET /api/v1/clip-lengths) and picks a

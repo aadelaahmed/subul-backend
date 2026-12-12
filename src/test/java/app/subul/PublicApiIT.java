@@ -18,11 +18,11 @@ class PublicApiIT extends IntegrationTest {
         assertThat(res.status()).isEqualTo(200);
         Map daily = (Map) res.get("daily");
         assertThat(daily.get("enabled")).isEqualTo(true);
-        assertThat(daily.get("babSlug")).isEqualTo("tazkiya");
+        assertThat(daily.get("babSlug")).isNull(); // a different bab every day (N21)
         assertThat(daily.get("time")).isEqualTo("20:00");
         assertThat((List) daily.get("days")).containsExactly(1, 2, 3, 4, 5, 6, 7);
         assertThat((String) daily.get("title")).isNotBlank();
-        assertThat((String) daily.get("body")).contains("تزكية النفس");
+        assertThat((String) daily.get("body")).contains("{bab}"); // the phone puts the day's bab there
         Map suggest = (Map) res.get("suggest");
         assertThat((List) suggest.get("days")).containsExactly(2, 5);
         assertThat(suggest.get("time")).isEqualTo("21:00");

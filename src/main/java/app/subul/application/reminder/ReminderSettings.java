@@ -63,7 +63,8 @@ public record ReminderSettings(Reminder daily, Reminder suggest, DailyLengths da
 
     /**
      * One reminder. {@code babSlug} is only used by the daily one: tapping it opens the next clip of that
-     * bab (if the bab is missing or unpublished, the app opens the home screen instead).
+     * bab (if the bab is missing or unpublished, the app opens the home screen instead). Null (the default):
+     * the app picks a different bab every day and puts its name where the texts say {@code {bab}} (N21).
      */
     public record Reminder(boolean enabled, String title, String body, String time, List<Integer> days,
                            String babSlug) {
