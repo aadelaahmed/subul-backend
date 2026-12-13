@@ -7,8 +7,9 @@ services:
     runtime: docker
     dockerfilePath: ./Dockerfile
     region: frankfurt          # close to Egypt and the Gulf, and to Neon's Frankfurt region
-    plan: starter              # 512 MB, always on (the free plan sleeps after 15 minutes)
-    healthCheckPath: /actuator/health
+    plan: free                 # Adel's choice (N3). It would sleep after 15 minutes without a visit; the server keeps
+                               # itself awake (app.keep-awake, RENDER_EXTERNAL_URL). One service fits the 750 free hours.
+    healthCheckPath: /actuator/health/liveness   # the server itself, without waking the Neon database
     autoDeploy: true           # every push to main deploys, after GitHub CI passes if "wait for CI" is on
     envVars:
       # From Neon: Connection details → "Java" (JDBC), with "Connection pooling" OFF: the direct host, not
