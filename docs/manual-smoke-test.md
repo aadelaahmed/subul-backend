@@ -16,6 +16,8 @@ item in `qa-contract-audit.md`.
 
 ## A2. Render (Dashboard › subul-api › Environment)
 
+- [ ] **Settings › Health Check Path:** `/actuator/health/liveness` (the server itself, without the database: `/actuator/health` would wake Neon every few seconds). Plan: **Free**; the server keeps itself awake (N29, below), so there is no cold start.
+
 | Variable | Set to | If wrong |
 |---|---|---|
 | `SUBUL_DB_URL`, `SUBUL_DB_USER`, `SUBUL_DB_PASSWORD` | Neon JDBC URL with `?sslmode=require`, user, password | Server does not start (it never falls back to a real database) |
@@ -29,9 +31,10 @@ item in `qa-contract-audit.md`.
 | `SUBUL_CORS_ORIGINS` | Empty (phones need none) | A wrong value only matters for a web version |
 | `SUBUL_DAILY_REMINDER_*`, `SUBUL_SUGGEST_REMINDER_*`, `SUBUL_DAILY_BY_LENGTH`, `SUBUL_DAILY_MEDIUM_DAYS`, `SUBUL_DAILY_LONG_DAYS`, `SUBUL_DAILY_*_BODY` | Leave unset to use the defaults (daily 20:00 from a different bab each day, named in the notification: short most days, medium Tuesday, long Friday; suggest Tuesday/Friday 21:00), or set the wording and days you choose | Reminders show the default wording; a bad time or day number stops the server at start with a clear message |
 | `SUBUL_SHORT_UNDER_MINUTES`, `SUBUL_LONG_OVER_MINUTES` | Leave unset for 8 and 45 (under 8 minutes قصير, 8–45 متوسط, over 45 طويل), or set other whole minutes | The app shows the defaults under each choice; a long value below the short one stops the server at start with a clear message. The app picks a change up on its next start |
+| `SUBUL_KEEP_AWAKE` | **Not set** (on): the server calls `RENDER_EXTERNAL_URL/actuator/health/liveness` every 10 minutes | `false` lets Render stop it after 15 idle minutes: the next visitor waits ~30-60 s |
 | `SPRING_PROFILES_ACTIVE` | **Not set** | `dev` would turn on dev sign-in; the server refuses to start that way with a real database (`DevLoginGuard`) |
 
-- [ ] After deploy: `https://subul-api.onrender.com/actuator/health` says `UP`; `/privacy` and `/delete-account` open on a phone; `/swagger-ui.html` is **not** found.
+- [ ] After deploy: the Render log shows «Keeping the server awake: calling https://…/actuator/health/liveness every 10 minutes»; leave it alone for an hour and open the app: no wait. `https://subul-api.onrender.com/actuator/health` says `UP`; `/privacy` and `/delete-account` open on a phone; `/swagger-ui.html` is **not** found.
 - [ ] Sign in once with the admin email from the release build, then حسابي shows لوحة التحكم.
 
 ## A3. Rate limiting (audit P2-5)

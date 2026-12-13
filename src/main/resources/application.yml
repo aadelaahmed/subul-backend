@@ -11,6 +11,11 @@ spring:
     url: ${SUBUL_DB_URL:jdbc:postgresql://localhost:5432/subul}
     username: ${SUBUL_DB_USER:subul}
     password: ${SUBUL_DB_PASSWORD:subul}
+    # No connection is held open while idle, so Neon's free database can suspend between requests even when the
+    # server stays awake (the keep-awake ping below never touches the database). The next request reconnects.
+    hikari:
+      minimum-idle: 0
+      idle-timeout: 120000
   flyway:
     locations: classpath:db/migration
     # Values the SQL migrations read as ${name}. V3 labels the clips that existed before the length
@@ -30,6 +35,12 @@ management:
     web:
       exposure:
         include: health,info
+  endpoint:
+    health:
+      # /actuator/health/liveness: is the server itself up, without asking the database. Render's health check
+      # and the keep-awake ping use it, so neither wakes Neon.
+      probes:
+        enabled: true
 
 # API docs (Swagger UI and the OpenAPI JSON) describe every endpoint, admin ones included, so they are
 # off unless SUBUL_API_DOCS_ENABLED=true. The dev profile turns them on.
@@ -41,6 +52,14 @@ springdoc:
     path: /swagger-ui.html
 
 app:
+  # Render's free plan stops the server after 15 minutes without a visit, and the next visitor waits ~30-60 s
+  # while it starts. The server keeps itself awake by calling its own public address every few minutes (the
+  # call goes through Render, so it counts as a visit). On Render, RENDER_EXTERNAL_URL is set by Render itself;
+  # empty elsewhere (the laptop, tests): nothing runs. SUBUL_KEEP_AWAKE=false turns it off.
+  keep-awake:
+    enabled: ${SUBUL_KEEP_AWAKE:true}
+    url: ${SUBUL_KEEP_AWAKE_URL:${RENDER_EXTERNAL_URL:}}
+    every-minutes: ${SUBUL_KEEP_AWAKE_MINUTES:10}
   auth:
     # HS256 secret for the JWTs this server issues. At least 32 bytes. Must be set in production.
     jwt-secret: ${SUBUL_JWT_SECRET:}

@@ -12,6 +12,15 @@ import org.junit.jupiter.api.Test;
 class PublicApiIT extends IntegrationTest {
 
     @Test
+    void theLivenessCheckIsPublicAndLeavesTheDatabaseOut() {
+        // N29: Render's health check and the keep-awake ping call it; it must not wake Neon's free database.
+        Res res = get("/actuator/health/liveness");
+        assertThat(res.status()).isEqualTo(200);
+        assertThat(res.get("status")).isEqualTo("UP");
+        assertThat(res.map()).doesNotContainKey("components");
+    }
+
+    @Test
     void remindersArePublicAndCarryTheConfiguredWording() {
         // A stale token must not matter here either: the app reads this on every start.
         Res res = get("/api/v1/reminders", "not-a-valid-token");
