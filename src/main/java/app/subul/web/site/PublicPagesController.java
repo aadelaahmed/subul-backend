@@ -24,6 +24,8 @@ import org.springframework.web.util.HtmlUtils;
 class PublicPagesController {
 
     private static final Pattern CONTACT_BLOCK = Pattern.compile("<!--contact-->.*?<!--/contact-->", Pattern.DOTALL);
+    /** Shown only when no contact email is set: where to write instead (the store listing's developer email). */
+    private static final Pattern NO_CONTACT_BLOCK = Pattern.compile("<!--nocontact-->.*?<!--/nocontact-->", Pattern.DOTALL);
 
     private final String privacy;
     private final String deleteAccount;
@@ -54,9 +56,9 @@ class PublicPagesController {
         String html = read(path);
         if (site.hasContact()) {
             String email = HtmlUtils.htmlEscape(site.contactEmail().strip());
-            return html.replace("{{email}}", email);
+            return NO_CONTACT_BLOCK.matcher(html).replaceAll("").replace("{{email}}", email);
         }
-        return CONTACT_BLOCK.matcher(html).replaceAll("");
+        return CONTACT_BLOCK.matcher(html).replaceAll("").replace("<!--nocontact-->", "").replace("<!--/nocontact-->", "");
     }
 
     private static String read(String path) {

@@ -101,7 +101,7 @@ For each accepted row:
 - [ ] **المتابعة بحساب Google** → account picker → signed in; name shown under حسابي. Cancel the picker: nothing changes.
 - [ ] Release build: no "دخول تجريبي" buttons anywhere.
 - [ ] Sign out, sign in again: the picker shows again.
-- [ ] **حذف الحساب** asks first; confirm → signed out with "حُذف حسابك."; signing in again creates a fresh account.
+- [ ] حسابي has **no** «حذف الحساب» (N27: deletion by email, as https://<server>/delete-account says). The page names the contact email (`SUBUL_CONTACT_EMAIL`); without it, it points to the developer email on the store listing. **Before the first store upload the button must be back: both stores require in-app deletion.**
 
 ## 4. Suggesting (normal user)
 
@@ -149,7 +149,7 @@ For each accepted row:
 - [ ] Import (laptop web build is easiest): copy 3 rows from Google Sheets (one with an unknown bab) → preview says 2 ready, 1 with a problem → import → the 2 clips are in their abwab.
 - [ ] One sheet (N24): in `subul-handoff/content/subul-abwab-and-clips.xlsx` fill two clip rows under التوبة, add a new bab row (name, `rida`, a description) with one clip under it → Ctrl+A, Ctrl+C in «المحتوى» → paste → preview: 11 abwab (10 «باب موجود · يُنشر», 1 «باب جديد (rida) · يُنشر»), 3 clips, no problems → import → the abwab are published with their descriptions, الرضا exists, each clip in its bab.
 - [ ] Broadcast (doc 43; the server needs `SUBUL_FCM_CREDENTIALS_FILE` or `SUBUL_FCM_CREDENTIALS`): لوحة التحكم → **تنبيه للجميع** → a title, a message, **يفتح مقطعًا** → pick a clip → the preview follows the typing → **أرسل للجميع** → confirm → «أُرسل التنبيه إلى الهواتف…»; the list says «وصل إلى الهواتف». On a phone signed in as a user: the notification arrives (app open, in the background, and swiped away); tapping it opens the clip («تنبيه من سُبُل»); الأبواب shows the card on top, «إخفاء» hides it. حسابي → التذكيرات → off **تنبيهات مهمة من سُبُل** → the next one arrives only as the card. Debug builds listen to `all-dev`, release builds to `all`. iOS: needs the APNs key in Firebase, then the same checks.
-- [ ] Personal notifications (doc 44; Firebase on the server): sign in as admin on a phone → send a suggestion from another account → the phone gets «اقتراح جديد ينتظر المراجعة», a tap opens its review page. Sign out, sign in as a user, send a suggestion → accept it from another admin → «قُبل اقتراحك», a tap opens the clip («من اقتراحاتك»). التذكيرات → off **تنبيهات حسابي** → the next acceptance does not arrive. After signing out the admin, new suggestions no longer reach that phone.
+- [ ] Personal notifications (doc 44; Firebase on the server): sign in as admin on a phone → send a suggestion from another account → the phone gets «اقتراح جديد ينتظر المراجعة», a tap opens its review page. Sign out, sign in as a user, send a suggestion → accept it from another admin → «قُبل اقتراحك», a tap opens the clip («من اقتراحاتك»). After signing out the admin, new suggestions no longer reach that phone. (No switch for either since N26: only the phone's notification settings stop them.)
 
 ## 6. Device conditions
 
@@ -169,17 +169,16 @@ For each accepted row:
 Publish at least three abwab with clips first, with at least two **قصير**, one **متوسط** and one **طويل** among them. Each day the reminder names a different bab (N21), one with clips of that day's kind; it opens a short clip most days, a medium one on Tuesday and a long one on Friday (the week runs Saturday to Friday). Run this on the **release** build from Play internal or closed testing (code shrinking is on there), not only on a debug build.
 
 - [ ] Fresh install, first open: Android's **Allow notifications** dialog appears right away, with no card before it → allow. The home screen shows no reminder card.
-- [ ] Bell (top of home) → **التذكيرات**: both on. Daily: "مقطع متوسط يوم الثلاثاء، ومقطع طويل يوم الجمعة، ومقطع قصير في باقي الأيام، كل يوم من باب مختلف." and "كل يوم · 8:00 م"; suggest: "الثلاثاء والجمعة · 9:00 م". Set **مقطع اليوم** to 2 minutes from now, close the app (swipe it away) → the notification arrives with the app's small icon and today's text naming a bab, e.g. «مقطع قصير لليوم من باب الصبر في انتظارك» (short, medium on Tuesday, long on Friday). It is scheduled "inexact" on purpose: usually within a minute or two, up to about 15 minutes late when the phone is idle.
-- [ ] Tap it → the app opens on a clip of today's kind from the bab it named. Set the time a few minutes ahead again: it is still today, so the same bab, and the tap opens that bab's next clip, not the same one. Tomorrow's names another bab.
+- [ ] No bell on home and no **التذكيرات** in حسابي (N26): the times are the server's. To test, set `SUBUL_DAILY_REMINDER_TIME` (and `SUBUL_SUGGEST_REMINDER_TIME`) on the server to 2 minutes from now, restart the server, open the app once (it reads the settings at start), close the app (swipe it away) → the notification arrives with the app's small icon and today's text naming a bab, e.g. «مقطع قصير لليوم من باب الصبر في انتظارك» (short, medium on Tuesday, long on Friday). It is scheduled "inexact" on purpose: usually within a minute or two, up to about 15 minutes late when the phone is idle.
+- [ ] Tap it → the app opens on a clip of today's kind from the bab it named. Move the server time a few minutes ahead again and reopen the app: it is still today, so the same bab, and the tap opens that bab's next clip, not the same one. Tomorrow's names another bab.
 - [ ] Optional: with `SUBUL_DAILY_REMINDER_BAB=<a bab's address>` on the server, restart the app → every day names that bab only.
-- [ ] Optional: with `SUBUL_DAILY_MEDIUM_DAYS` set to today's ISO day number on the server (6 = Saturday … 5 = Friday), restart the app, set the time 2 minutes ahead → the medium text, and the tap opens a medium clip. With no medium clip in the bab → it opens a clip of any kind instead.
-- [ ] Set the suggest reminder to 2 minutes from now → tap it → the suggest form (sign-in first if signed out).
+- [ ] Optional: with `SUBUL_DAILY_MEDIUM_DAYS` set to today's ISO day number on the server (6 = Saturday … 5 = Friday), restart the app with the server time 2 minutes ahead → the medium text, and the tap opens a medium clip. With no medium clip in the bab → it opens a clip of any kind instead.
+- [ ] With the suggest time 2 minutes ahead on the server → tap it → the suggest form (sign-in first if signed out).
 - [ ] Restart the phone, wait for a reminder time → it still arrives.
-- [ ] Turn **مقطع اليوم** off → no daily reminder any more.
 - [ ] Fresh install, **Don't allow** in Android's first-open dialog → the home screen shows **نذكّرك بمقطع كل يوم؟**. **نعم، ذكّرني** → Android asks again → allow → the card goes.
-- [ ] Fresh install, **Don't allow** twice (first open, then **نعم، ذكّرني**) → the card says **الإشعارات مقفلة لسُبُل** and where to switch them on; **حسنًا** hides it for good. The reminders screen shows the blocked banner.
-- [ ] Fresh install, **Don't allow**, then **ليس الآن** on the card → the card goes and never comes back after restarting the app; in **التذكيرات** both are off.
-- [ ] With reminders on and allowed, switch Subul's notifications off in the phone's settings, come back to the app → the reminders screen shows the blocked banner. Switch them on again, come back → the banner is gone.
+- [ ] Fresh install, **Don't allow** twice (first open, then **نعم، ذكّرني**) → the card says **الإشعارات مقفلة لسُبُل** and where to switch them on; **حسنًا** hides it for good.
+- [ ] Fresh install, **Don't allow**, then **ليس الآن** on the card → the card goes and never comes back after restarting the app; allowing notifications later in the phone's settings is enough for the reminders to arrive.
+- [ ] With reminders on and allowed, switch Subul's notifications off in the phone's settings, come back to the app → the home card **نذكّرك بمقطع كل يوم؟** shows (unless it was dismissed). Switch them on again, come back → the card is gone.
 - [ ] Unpublish the bab today's reminder names, tap it → "باب مقطع اليوم غير متاح الآن." and the home screen; no crash. Open the app again → the next days name other abwab.
 - [ ] Admin: send a suggestion from another account, then open the app as admin (or bring it back to the front) → a number on **حسابي** and on **مراجعة الاقتراحات**; review it → the number goes down.
 
