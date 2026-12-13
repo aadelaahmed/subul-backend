@@ -69,7 +69,8 @@ app:
     # with the env vars; the app picks it up on its next start, no new release needed.
     # The week runs Saturday to Friday, but days are ISO numbers: 6 = Saturday, 7 = Sunday,
     # 1 = Monday, 2 = Tuesday, 3 = Wednesday, 4 = Thursday, 5 = Friday.
-    # time: HH:mm on the phone's clock. Users can turn each one off or move it in حسابي.
+    # time: HH:mm on the phone's clock. The same for everyone: the app has no screen to change it (N26); users stop
+    # them only in the phone's notification settings.
     daily:
       enabled: ${SUBUL_DAILY_REMINDER_ENABLED:true}
       title: ${SUBUL_DAILY_REMINDER_TITLE:دقيقة لقلبك}
