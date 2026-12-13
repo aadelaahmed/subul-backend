@@ -47,6 +47,8 @@ class SecurityConfig {
                         .requestMatchers("/v3/api-docs/**", "/swagger-ui/**", "/swagger-ui.html").permitAll()
                         .requestMatchers("/actuator/health/**", "/actuator/info").permitAll()
                         .requestMatchers(HttpMethod.GET, "/privacy", "/delete-account").permitAll()
+                        // The web app (N25): its page and files; it signs in like the phone app, through the API.
+                        .requestMatchers(HttpMethod.GET, "/app", "/app/**", "/admin").permitAll()
                         .requestMatchers("/error").permitAll()
                         .requestMatchers("/api/v1/admin/**").hasRole("ADMIN")
                         .anyRequest().authenticated())
