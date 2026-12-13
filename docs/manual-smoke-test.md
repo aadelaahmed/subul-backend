@@ -12,6 +12,7 @@ item in `qa-contract-audit.md`.
 - [ ] **Web client** (type "Web application"). Its id goes in two places: `release.json` → `GOOGLE_SERVER_CLIENT_ID`, and Render → `SUBUL_GOOGLE_CLIENT_IDS`. The Android app asks Google for a token *for this web client*, so the server must accept it. **Today `GOOGLE_SERVER_CLIENT_ID` is empty in `release.json`: a release build would say Google sign-in is not ready.**
 - [ ] **Android client** for package `app.subul.subul` with these SHA-1s (one client per SHA-1 if the console asks): the upload key (`upload-key-fingerprints.txt`), the debug key (`keytool -list -v -alias androiddebugkey -keystore %USERPROFILE%\.android\debug.keystore -storepass android`) for local runs, and, **after the first upload**, the app signing key from Play Console › Test and release › App integrity. A Play-installed build without that last one fails sign-in.
 - [ ] Add the Android client id to `SUBUL_GOOGLE_CLIENT_IDS` too (comma-separated); iOS later.
+- [ ] The web version (N25): in the **Web client**, **Authorized JavaScript origins** → add `https://subul-api.onrender.com` (and `http://localhost:8080` to try a release web build on the laptop). Without it Google's button on `/app/` says the origin is not allowed.
 
 ## A2. Render (Dashboard › subul-api › Environment)
 
@@ -118,6 +119,8 @@ For each accepted row:
 - [ ] There is **no length choice** on the form: the server works it out. A YouTube link with **من** 1:00 and **إلى** 3:00 → in **اقتراحاتي** it carries the short tag. A Shorts link → short too. A link with no end time → no tag yet (the admin sets it while reviewing, step 5).
 
 ## 5. Admin (admin account; phone, then tablet or the web build on the laptop)
+
+- [ ] The web version (N25), after `build-web.bat` and a deploy: open `https://<server>/app/` (and `/admin`, which leads there) on a computer → the home screen with the abwab; حسابي shows Google's own button (no Apple) → sign in with an admin account → لوحة التحكم with the abwab list beside the open bab; the four tools (استيراد, المصادر, تنبيه للجميع, تحديث) each show their whole label; import a few rows; review a suggestion. Reload the page: still signed in. A normal account gets the same app without the admin entries.
 
 - [ ] حسابي › **لوحة التحكم**: totals, abwab with منشور/مخفي. Largest font: totals scroll with the list.
 - [ ] **ابحث في الأبواب والمقاطع** (top of the dashboard): type «الصبر» → the bab and its clips, hidden ones marked «مخفي»; «الاستقامه» finds «الاستقامة» (hamza and ة/ه don't matter); paste a clip's YouTube link (youtu.be form) → that clip; one letter → only the hint. A bab opens the admin bab, a clip its editor; back → the results again.
